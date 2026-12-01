@@ -1,0 +1,8 @@
+{
+  "origin": "__ORIGIN__",
+  "public_dir": "__PUBLIC_DIR__",
+  "site_name": "__SITE_NAME__",
+  "blog_title": "__BLOG_TITLE__",
+  "blog_description": "__BLOG_DESCRIPTION__",
+  "default_locale": "__LOCALE__"
+}

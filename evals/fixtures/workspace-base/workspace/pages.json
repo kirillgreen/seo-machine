@@ -1,0 +1,52 @@
+{
+  "pages": [
+    {
+      "url": "https://shorebook.example/",
+      "locale": null,
+      "section": "",
+      "source": "existing",
+      "surface": false
+    },
+    {
+      "url": "https://shorebook.example/blog/best-time-of-day-to-surf",
+      "locale": null,
+      "title": "What is the best time of day to surf?",
+      "source": "existing",
+      "surface": true,
+      "file": "src/content/blog/best-time-of-day-to-surf.md",
+      "in_sitemap": true
+    },
+    {
+      "url": "https://shorebook.example/blog/how-to-read-a-tide-chart",
+      "locale": null,
+      "title": "How to read a tide chart for surfing",
+      "source": "existing",
+      "surface": true,
+      "file": "src/content/blog/how-to-read-a-tide-chart.md",
+      "in_sitemap": true
+    },
+    {
+      "url": "https://shorebook.example/blog/surf-log-template",
+      "locale": null,
+      "title": "A free surf session log template",
+      "source": "existing",
+      "surface": true,
+      "file": "src/content/blog/surf-log-template.md",
+      "in_sitemap": true
+    },
+    {
+      "url": "https://shorebook.example/pricing",
+      "locale": null,
+      "section": "pricing",
+      "source": "existing",
+      "surface": false
+    },
+    {
+      "url": "https://shorebook.example/terms",
+      "locale": null,
+      "section": "terms",
+      "source": "existing",
+      "surface": false
+    }
+  ]
+}

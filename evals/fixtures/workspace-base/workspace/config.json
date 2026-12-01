@@ -1,0 +1,14 @@
+{
+  "origin": "https://shorebook.example",
+  "repo": "{{REPO}}",
+  "ui_locale": "en",
+  "page_locales": [
+    { "locale": "en", "market": { "hl": "en", "gl": "us" } }
+  ],
+  "brand_terms": ["Shorebook", "shore book"],
+  "caps": { "pages_per_week": 1 },
+  "competitors": ["https://swell-diary.example", "https://www.tidal-log.example"],
+  "demand": { "provider": "free" },
+  "research": { "autocomplete": false },
+  "mode": "system"
+}

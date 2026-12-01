@@ -1,0 +1,62 @@
+{
+  "env": {
+    "SEO_MACHINE_UNATTENDED": "1"
+  },
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "additionalDirectories": [
+      "__SKILL_DIR__"
+    ],
+    "allow": [
+      "Bash(node __SKILL_DIR__/scripts/run.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/track.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/improve.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/publish.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/audit.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/research.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/validate-page.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/pr.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/paste.mjs *)",
+      "Bash(node __SKILL_DIR__/scripts/log.mjs *)",
+      "Bash(__INSTALL__)",
+      "Bash(__BUILD__)",
+      "Bash(__SERVE__)",
+      "Edit(/__WORKSPACE__/**)",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "deny": [
+      "Bash(*..*)",
+      "Bash(git *)",
+      "Bash(gh pr create*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh pr review*)",
+      "Bash(gh pr ready*)",
+      "Bash(gh pr comment*)",
+      "Bash(gh api*)",
+      "Bash(gh * -R*)",
+      "Bash(gh * --repo*)",
+      "Bash(node __SKILL_DIR__/scripts/demand.mjs*)",
+      "Bash(node __SKILL_DIR__/scripts/gsc-auth.mjs*)",
+      "Bash(node __SKILL_DIR__/scripts/pr.mjs approve*)",
+      "Bash(node __SKILL_DIR__/scripts/track.mjs *--setup-app-store*)",
+      "Edit(/__WORKSPACE__/config.json)",
+      "Edit(/__WORKSPACE__/spend.json)",
+      "Edit(/__WORKSPACE__/pages.json)",
+      "Edit(/__WORKSPACE__/inventory.json)",
+      "Edit(/__WORKSPACE__/basic.json)",
+      "Edit(/__WORKSPACE__/worktrees/*/.git)",
+      "Edit(/__WORKSPACE__/worktrees/*/.git/**)",
+      "Edit(/__WORKSPACE__/.claude/**)",
+      "Edit(/__WORKSPACE__/.run.lock)",
+      "Edit(/__WORKSPACE__/.cache/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/**)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
+      "Read(//**/.env*)",
+      "Read(//**/*.p8)"
+    ]
+  }
+}

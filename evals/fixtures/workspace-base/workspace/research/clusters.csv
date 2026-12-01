@@ -1,0 +1,5 @@
+cluster,intent,page_type,demand,fit,winnability,effort,decision
+tide-reading,informational,guide,,3,2,1,да
+session-log,informational,template,,3,2,1,да
+watch-logging,informational,guide,,3,2,1,да
+board-choice,informational,guide,,1,1,2,позже

@@ -1,0 +1,15 @@
+{
+  "origin": "https://shorebook.example",
+  "repo": "{{REPO}}",
+  "ui_locale": "ru",
+  "page_locales": [
+    { "locale": "en", "market": { "hl": "en", "gl": "us" } }
+  ],
+  "brand_terms": ["Shorebook", "shore book"],
+  "caps": { "pages_per_week": 1 },
+  "competitors": ["https://swell-diary.example", "https://www.tidal-log.example"],
+  "demand": { "provider": "free" },
+  "research": { "autocomplete": false },
+  "gsc": { "property": "sc-domain:shorebook.example" },
+  "mode": "system"
+}

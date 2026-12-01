@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A free surf session log template · Shorebook</title><meta name="description" content="The fields worth recording after every surf: spot, tide, swell, wind, board and how it went. Printable, or use the app."><link rel="canonical" href="https://shorebook.example/blog/surf-log-template"></head>
+<body>
+<article><h1>A free surf session log template</h1>
+<p>A surf log is a short record you make after each session: where, when, the conditions and how it went. After a few weeks it shows which tide and swell work for you at each spot.</p>
+<h2>The fields</h2>
+<table><tr><td>Field</td><td>Example</td></tr><tr><td>Spot</td><td>North jetty</td></tr><tr><td>Date and time</td><td>2026-11-02, 07:10–08:40</td></tr><tr><td>Tide</td><td>Rising, mid</td></tr><tr><td>Swell</td><td>1.2 m at 11 s from the west</td></tr><tr><td>Wind</td><td>Light offshore</td></tr><tr><td>Board</td><td>7&#x27;2&quot; mid-length</td></tr><tr><td>How it went</td><td>Clean lefts on the push</td></tr></table>
+<p>Shorebook fills the tide, swell and wind for you from the time and the spot.</p>
+</article>
+</body>
+</html>

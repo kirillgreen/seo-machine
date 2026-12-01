@@ -1,0 +1,14 @@
+{
+  "name": "seo-machine",
+  "version": "0.9.0",
+  "private": true,
+  "description": "An Agent Skill that turns a product into a search-acquisition machine through useful content.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

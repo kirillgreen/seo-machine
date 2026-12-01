@@ -1,0 +1,28 @@
+{
+  "_source": "Real answers of GET https://api.bukvarix.com/v1/keywords/?api_key=free&format=json&num=<n>&q=<query>, fetched 2026-11-29. Each row: [phrase, words, characters, broad frequency, exact frequency] (worldwide). 'duolingo или' has no exact row: the API drops the stop word.",
+  "responses": {
+    "аналог anki": { "data": [
+      ["аналог anki", 2, 11, 30, 3],
+      ["anki аналог", 2, 11, 30, 3],
+      ["аналоги anki", 2, 12, 30, 3],
+      ["anki аналоги", 2, 12, 30, 3],
+      ["аналог anki overdrive", 3, 21, 5, 0]
+    ] },
+    "языковой барьер": { "data": [
+      ["языковой барьер", 2, 15, 6043, 263],
+      ["языковые барьеры", 2, 16, 6037, 18],
+      ["языкового барьера", 2, 17, 6037, 11],
+      ["языковый барьер", 2, 15, 6037, 5],
+      ["языковым барьером", 2, 17, 6191, 0]
+    ] },
+    "duolingo или": { "data": [
+      ["duolingo", 1, 8, 77429, 22207],
+      ["скачать duolingo", 2, 16, 5928, 2232],
+      ["duolingo скачать", 2, 16, 5411, 1804],
+      ["duolingo com", 2, 12, 2754, 952],
+      ["duolingo 4pda", 2, 13, 550, 464],
+      ["duolingo test", 2, 13, 6688, 405],
+      ["duolingo english", 2, 16, 6333, 337]
+    ] }
+  }
+}

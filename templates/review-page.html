@@ -1,0 +1,290 @@
+<title>Вычитка · SITE · BATCH</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: file rail on the left (drawer on phones), one long reading column, verdict bar under each file. Swap the tokens for the product's own palette and fonts. */
+:root{
+  --bg:#ffffff; --paper:#ffffff; --ink:#141a2b; --muted:#5b6478; --line:#e3e6ec;
+  --accent:#2457d6; --accent-soft:#e7eefc; --ok:#1f7a55; --ok-soft:#e3f4ec; --warn:#b4471f; --warn-soft:#fbeae2;
+  --inset:#f3f4f6; --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.06);
+  --display:"Inter",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1220; --paper:#151a2b; --ink:#e7ebf5; --muted:#99a2b8; --line:#283049;
+  --accent:#7ea2ff; --accent-soft:#1d2848; --ok:#5fd0a0; --ok-soft:#14302a; --warn:#ff9a72; --warn-soft:#3a2018; --inset:#1a2034; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.35); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1220; --paper:#151a2b; --ink:#e7ebf5; --muted:#99a2b8; --line:#283049;
+  --accent:#7ea2ff; --accent-soft:#1d2848; --ok:#5fd0a0; --ok-soft:#14302a; --warn:#ff9a72; --warn-soft:#3a2018; --inset:#1a2034; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.35); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 80px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:280px minmax(0,1fr);gap:32px}
+header.top{max-width:1180px;margin:0 auto 24px}
+h1{font:650 clamp(24px,4vw,34px)/1.15 var(--display);margin:0 0 8px;text-wrap:balance}
+.lede{color:var(--muted);max-width:68ch;margin:0}
+.lede b{color:var(--ink);font-weight:600}
+.meta{font:12px/1.4 var(--mono);color:var(--muted);letter-spacing:.02em}
+nav.rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);align-self:start;max-height:calc(100vh - 40px);overflow:auto;display:flex;flex-direction:column;gap:18px}
+.group h2{font:600 12px/1.3 var(--body);color:var(--muted);margin:0 0 6px}
+.group .tname{font:500 15px/1.3 var(--display);margin:0 0 8px}
+.rail a{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.35}
+.rail a:hover,.rail a:focus-visible{background:var(--accent-soft);outline:none}
+.rail a.cur{background:var(--accent-soft);font-weight:600}
+.chip{flex:none;font:500 12px/1 var(--body);padding:4px 7px;border-radius:6px;background:var(--inset);color:var(--muted)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.changes{background:var(--warn-soft);color:var(--warn)}
+.chip.re{background:var(--accent-soft,var(--warn-soft));color:var(--accent,var(--warn))}
+.renote{font-size:14px;line-height:1.5;padding:12px 14px;border-radius:10px;background:var(--paper);box-shadow:var(--shadow)}
+.renote b{display:block;margin-bottom:4px}
+.rail .lbl{min-width:0;overflow-wrap:anywhere}
+main{min-width:0}
+article.file{background:var(--paper);box-shadow:var(--shadow);border-radius:16px;padding:28px clamp(18px,4vw,44px) 0;margin-bottom:28px;scroll-margin-top:16px}
+.fhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;margin-bottom:6px}
+.fhead .t{font:650 clamp(21px,3vw,27px)/1.2 var(--display);margin:0;text-wrap:balance;flex-basis:100%}
+.desc{color:var(--muted);margin:8px 0 18px;max-width:68ch}
+.serp{box-shadow:var(--shadow);border-radius:10px;padding:12px 14px;margin:0 0 22px;max-width:640px}
+.serp .u{font:12px var(--mono);color:var(--muted)} .serp .st{color:var(--accent);font-size:18px;line-height:1.3} .serp .sd{font-size:14px;color:var(--muted)}
+.prose{max-width:68ch}
+.prose h2{font:650 22px/1.25 var(--display);margin:34px 0 10px}
+.prose h3{font:600 18px/1.3 var(--display);margin:26px 0 8px}
+.prose p,.prose li{margin:0 0 12px}
+.prose a{color:var(--accent)}
+.prose blockquote{margin:16px 0;padding:10px 16px;border-radius:10px;background:var(--inset);color:var(--muted)}
+.prose code{font:14px var(--mono);background:var(--inset);padding:1px 5px;border-radius:4px}
+.tbl{overflow-x:auto;margin:16px 0;max-width:100%}
+.prose table{border-collapse:collapse;font-size:14.5px;min-width:100%}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{font-weight:600;background:var(--inset)}
+sup.fn a{font:11px var(--mono);text-decoration:none}
+.fns{border-top:1px solid var(--line);margin-top:30px;padding-top:12px;font-size:13.5px;color:var(--muted)}
+.fns ol{padding-left:22px}
+.block{background:var(--inset);border-radius:12px;padding:14px 16px;margin:18px 0;font-size:14.5px}
+.block .bt{font:600 12px var(--body);color:var(--muted);margin-bottom:8px}
+.shot{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:18px;text-align:center;font:500 13px var(--mono);margin:18px 0}
+.fig{background:var(--accent-soft);border-radius:10px;padding:14px 16px;margin:20px 0;font-size:14px;line-height:1.45}
+.fig .k{font:600 12px var(--body);color:var(--accent);margin-bottom:6px}
+.fig .s{margin:0 0 6px}
+.fig .w,.fig .src{color:var(--muted);font-size:13px;margin:4px 0 0}
+.fig .cap{font-style:italic;margin:8px 0 0}
+.st-q{margin:0 0 14px} .st-q b{display:block;margin-bottom:4px}
+.st-q li{margin:0 0 3px} .sc{font:12px var(--mono);color:var(--muted)}
+.cards{display:grid;gap:10px;margin:16px 0}
+.card{box-shadow:var(--shadow);border-radius:12px;padding:12px 14px}
+.card .tg{font:600 17px/1.35 var(--body)}
+.card .ex{font-size:14.5px;margin-top:6px} .card .ext{font-size:14px;color:var(--muted)}
+.card .nt{font-size:13.5px;color:var(--muted);margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
+.cmeta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.verdict{margin:28px calc(-1*clamp(18px,4vw,44px)) 0;padding:18px clamp(18px,4vw,44px) 22px;background:var(--inset);border-radius:0 0 16px 16px;display:grid;gap:12px}
+.verdict .row{display:flex;gap:10px;flex-wrap:wrap}
+.verdict label{font-size:14px;color:var(--muted)}
+button{font:500 15px var(--body);border-radius:10px;padding:10px 16px;border:1px solid transparent;box-shadow:var(--shadow);background:var(--paper);color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.ok[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:var(--paper)}
+button.changes[aria-pressed="true"]{background:var(--warn);border-color:var(--warn);color:var(--paper)}
+textarea{width:100%;min-height:84px;font:15px/1.5 var(--body);padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);resize:vertical}
+.saved{font:12px var(--mono);color:var(--muted)}
+.empty{color:var(--muted);padding:40px 0}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--paper);box-shadow:0 -1px 0 rgba(0,0,0,.04),0 -6px 20px rgba(0,0,0,.06);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.dock .in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dock button{flex:1 1 200px}
+.dock button.go{background:var(--ok);border-color:var(--ok);color:var(--paper);font-weight:600}
+.dock button:disabled{opacity:.55;cursor:default}
+.dock .st{flex-basis:100%;font:12.5px/1.4 var(--mono);color:var(--muted);min-height:1em}
+.pub{margin-top:14px;max-width:68ch;padding:12px 14px;border-radius:10px;background:var(--ok-soft);color:var(--ok);font-weight:500}
+body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)} nav.rail{position:static;max-height:none;border-bottom:1px solid var(--line);padding-bottom:14px}}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+/* Squircle corners where the browser draws them; border-radius above is the fallback. */
+@supports (corner-shape:squircle){article.file,.serp,.renote,.card,.block,.fig,.shot,.pub,button,textarea,.chip,.rail a,.prose blockquote{corner-shape:squircle}}
+</style>
+
+<header class="top">
+  <div class="meta">SITE · SEO · BATCH · вычитка</div>
+  <h1>HEADLINE: что на вычитке</h1>
+  <p class="lede">LEDE: какие страницы и для кого, кто их написал и какой моделью проверил (обе модели по имени), что уже исправлено. Под каждой страницей нажми <b>«Всё ок»</b> или <b>«Нужны правки»</b> и напиши, где споткнулся. Кнопка внизу передаст отметки агенту. Отметка здесь говорит о тексте, а на сайт страница выйдет, когда ты напишешь «ок» в её PR или скажешь «ок» мне в сессии: такие PR я смержу сам.</p>
+  <div class="pub" id="pub" hidden></div>
+  <div class="legend" id="legend"></div>
+</header>
+
+<div class="wrap">
+  <nav class="rail" id="rail" aria-label="Файлы"></nav>
+  <main id="main"><p class="empty">Загружаю страницы…</p></main>
+</div>
+
+<div class="dock" role="region" aria-label="Отправка"><div class="in">
+  <button class="go" id="allok" type="button">Всё прочитал, всё ок</button>
+  <button id="send" type="button">Отправить отметки</button>
+  <div class="st" id="dockst" aria-live="polite"></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LOC = { ru: "RU", en: "EN" };
+let db = null, reviews = {}, rechecks = {}, manifest = null;
+const stale = f => { const k = rechecks[f], r = reviews[f]; return !!k && (!r || !r.at || r.at < k.at); };
+
+function splitFM(src){
+  const m = src.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  return m ? { fm: jsyaml.load(m[1]) || {}, body: m[2] } : { fm: {}, body: src };
+}
+function renderBody(body){
+  const defs = [];
+  body = body.replace(/^\[\^([^\]]+)\]:\s*(.*)$/gm, (_, k, v) => { defs.push([k, v]); return ""; });
+  const KIND = { product: "Скриншот продукта", rival: "Скриншот конкурента", diagram: "Схема", illustration: "Иллюстрация" };
+  body = body.replace(/<!--\s*FIG\s*\n([\s\S]*?)-->/g, (_, blk) => {
+    const f = {}; let last = null;
+    for (const line of blk.split("\n")) { const m = line.match(/^\s*(\w+):\s*(.*)$/); if (m) { last = m[1]; f[last] = m[2]; } else if (last && line.trim()) f[last] += " " + line.trim(); }
+    return `\n\n<div class="fig"><div class="k">${esc(KIND[f.kind] || f.kind || "Картинка")} · ${esc(f.id || "")}</div><p class="s">${esc(f.shows || "")}</p>${f.why ? `<p class="w">Зачем: ${esc(f.why)}</p>` : ""}${f.caption ? `<p class="cap">Подпись: ${esc(f.caption)}</p>` : ""}${f.source ? `<p class="src">Источник: ${esc(f.source)}</p>` : ""}</div>\n\n`;
+  });
+  body = body.replace(/<!--\s*SHOT:\s*(.*?)-->/g, (_, w) => `\n\n<div class="shot">Здесь будет скриншот: ${esc(w.trim())}</div>\n\n`);
+  body = body.replace(/^::+\s*([\w-]+)(\{[^}]*\})?\s*$/gm, (_, n) => n === "" ? "" : `\n\n<div class="block"><div class="bt">Блок «${esc(n)}» — на сайте интерактивный, содержимое ниже</div></div>\n\n`);
+  body = body.replace(/^:::\s*$/gm, "");
+  body = body.replace(/\[\^([^\]]+)\]/g, (_, k) => `<sup class="fn"><a href="#">[${esc(k)}]</a></sup>`);
+  let html = marked.parse(body, { gfm: true });
+  html = html.replace(/<table>/g, '<div class="tbl"><table>').replace(/<\/table>/g, "</table></div>");
+  if (defs.length) html += `<div class="fns"><b>Источники</b><ol>${defs.map(([k, v]) => `<li value="${isNaN(+k) ? "" : +k}">${marked.parseInline(v)}</li>`).join("")}</ol></div>`;
+  return html;
+}
+function renderSelfTest(st){
+  if (!st) return "";
+  const qs = (st.questions || []).map(q => `<div class="st-q"><b>${esc(q.text)}</b><ul>${(q.options||[]).map(o => `<li>${esc(o.text)} <span class="sc">${esc(Object.entries(o.scores||{}).map(([k,v])=>k+" "+v).join(" · "))}</span></li>`).join("")}</ul></div>`).join("");
+  const outs = (st.outcomes || []).map(o => `<li><b>${esc(o.title || o.id)}</b>${o.body ? " — " + esc(o.body) : ""} <span class="sc">${esc([o.plan && "план #" + o.plan, o.deck && "колода " + o.deck].filter(Boolean).join(" · "))}</span></li>`).join("");
+  return `<div class="block"><div class="bt">Самопроверка: ${(st.questions||[]).length} вопросов</div>${qs}${outs ? `<div class="bt" style="margin-top:12px">Результаты</div><ul>${outs}</ul>` : ""}</div>`;
+}
+function renderCards(cards){
+  if (!cards) return "";
+  return `<h2 style="font:650 20px/1.3 var(--display);margin:28px 0 8px">Карточки (${cards.length})</h2><div class="cards">${cards.map(c => `
+    <div class="card"><div class="tg">${esc(c.target)}</div><div>${esc(c.explanation)}</div>
+    ${c.example ? `<div class="ex">${esc(c.example)}</div>` : ""}${c.exampleTranslation ? `<div class="ext">${esc(c.exampleTranslation)}</div>` : ""}
+    ${c.note ? `<div class="nt">${esc(c.note)}</div>` : ""}
+    <div class="cmeta">${[c.group, c.register, c.wordType].filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>`).join("")}</div>`;
+}
+function urlFor(it, fm){
+  return String(it.url || "").replace(/^https?:\/\//, "");
+}
+function chipFor(file){
+  const r = reviews[file];
+  if (stale(file)) return `<span class="chip re">перечитать</span>`;
+  if (!r) return `<span class="chip">ждёт</span>`;
+  return r.verdict === "ok" ? `<span class="chip ok">ок</span>` : `<span class="chip changes">правки</span>`;
+}
+function drawRail(){
+  const groups = {};
+  for (const it of manifest.items) (groups[it.group] ||= { name: it.groupName, items: [] }).items.push(it);
+  document.getElementById("rail").innerHTML = Object.entries(groups).map(([t, g]) => `
+    <div class="group"><h2>${esc(t)}</h2><div class="tname">${esc(g.name)}</div>
+    ${g.items.map(it => `<a href="#f-${esc(it.file.replace(/\W/g,"_"))}" data-file="${esc(it.file)}">${chipFor(it.file)}<span class="lbl">${esc(LOC[it.locale] || it.locale)} · ${esc(it.type || "страница")} · ${esc(it.title)}</span></a>`).join("")}</div>`).join("");
+  const n = manifest.items.length, rc = manifest.items.filter(i => stale(i.file)).length, ok = manifest.items.filter(i => !stale(i.file) && reviews[i.file]?.verdict === "ok").length, ch = manifest.items.filter(i => !stale(i.file) && reviews[i.file]?.verdict === "changes").length;
+  document.getElementById("legend").innerHTML = `<span class="chip ok">ок ${ok}</span><span class="chip changes">правки ${ch}</span>${rc ? `<span class="chip re">перечитать ${rc}</span>` : ""}<span class="chip">ждёт ${n - ok - ch - rc}</span>`;
+}
+function drawVerdict(file){
+  const box = document.querySelector(`[data-verdict="${CSS.escape(file)}"]`); if (!box) return;
+  const r = reviews[file] || {};
+  const note = box.querySelector(".renote"), k = rechecks[file];
+  note.hidden = !stale(file); if (k) note.innerHTML = `<b>Изменено после твоего «ок» — ${esc(new Date(k.at).toLocaleString("ru-RU"))}</b>${esc(k.note)}`;
+  box.querySelector(".ok").setAttribute("aria-pressed", r.verdict === "ok");
+  box.querySelector(".changes").setAttribute("aria-pressed", r.verdict === "changes");
+  const ta = box.querySelector("textarea"); if (document.activeElement !== ta) ta.value = r.comment || "";
+  box.querySelector(".saved").textContent = r.at ? "Сохранено " + new Date(r.at).toLocaleString("ru-RU") : (db ? "" : "Сохранение недоступно: открой страницу, войдя в claude.ai");
+}
+async function save(file, patch){
+  if (!db) return;
+  const next = { ...(reviews[file] || {}), ...patch, at: new Date().toISOString() };
+  reviews[file] = next; drawVerdict(file); drawRail();
+  try { await db.doc("reviews/" + file.replace(/\./g, "_")).set({ file, ...next }); }
+  catch (e) { const b = document.querySelector(`[data-verdict="${CSS.escape(file)}"] .saved`); if (b) b.textContent = "Не сохранилось: " + (e.message || e.code || e); }
+}
+async function boot(){
+  manifest = await (await fetch("manifest.json")).json();
+  const main = document.getElementById("main"); main.innerHTML = "";
+  for (const it of manifest.items){
+    const { fm, body } = splitFM(await (await fetch("pages/" + it.file)).text());
+    const el = document.createElement("article"); el.className = "file"; el.id = "f-" + it.file.replace(/\W/g, "_");
+    el.innerHTML = `
+      <div class="fhead"><span class="chip">${esc(it.group)}</span><span class="chip">${esc(LOC[it.locale] || it.locale)}</span><span class="chip">${esc(it.type || "страница")}</span><span class="meta">${esc(it.file)}</span>
+        <h2 class="t">${esc(fm.title)}</h2></div>
+      <div class="serp"><div class="u">${esc(urlFor(it, fm))}</div><div class="st">${esc(fm.title)}</div><div class="sd">${esc(fm.description)}</div></div>
+      <div class="prose">${renderSelfTest(fm.self_test)}${renderBody(body)}${renderCards(fm.cards)}
+        ${fm.cta ? `<div class="block"><div class="bt">Финальный призыв (CTA)</div><b>${esc(fm.cta.headline)}</b><div>${esc(fm.cta.body)}</div></div>` : ""}</div>
+      <div class="verdict" data-verdict="${esc(it.file)}">
+        <div class="renote" hidden></div>
+        <div class="row"><button class="ok" aria-pressed="false">Всё ок</button><button class="changes" aria-pressed="false">Нужны правки</button></div>
+        <label for="c-${el.id}">Комментарий: что поправить, где споткнулся</label>
+        <textarea id="c-${el.id}" placeholder="Например: второй абзац звучит как реклама; пример в карточке 7 неестественный"></textarea>
+        <div class="saved"></div>
+      </div>`;
+    main.appendChild(el);
+    const box = el.querySelector(".verdict");
+    box.querySelector(".ok").onclick = () => save(it.file, { verdict: "ok" });
+    box.querySelector(".changes").onclick = () => save(it.file, { verdict: "changes" });
+    let tmr; box.querySelector("textarea").oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => save(it.file, { comment: e.target.value }), 700); };
+    drawVerdict(it.file);
+  }
+  drawRail();
+}
+let comments = null, canSend = "off", submit = null, status = null;
+const dockSay = t => { document.getElementById("dockst").textContent = t; };
+function drawStatus(){
+  const el = document.getElementById("pub");
+  el.hidden = !status?.text; if (status?.text) el.textContent = status.text;
+  const busy = !db;
+  document.getElementById("allok").disabled = busy; document.getElementById("send").disabled = busy;
+  if (!db) dockSay("Кнопки работают, когда страница открыта в claude.ai под твоим аккаунтом.");
+  else if (submit && !document.getElementById("dockst").dataset.fresh) dockSay("Отметки отправлены " + new Date(submit.at).toLocaleString("ru-RU"));
+}
+async function ring(kind){
+  if (!db || !manifest) return;
+  const files = manifest.items.map(i => i.file), at = new Date().toISOString();
+  const writes = [];
+  if (kind === "publish-all") for (const f of files) {
+    reviews[f] = { ...(reviews[f] || {}), verdict: "ok", at };
+    writes.push(db.doc("reviews/" + f.replace(/\./g, "_")).set({ file: f, ...reviews[f] }));
+  }
+  drawRail(); files.forEach(drawVerdict);
+  const prev = submit || {};
+  const sub = { at, kind, files, n: files.filter(f => reviews[f]).length, thread_id: prev.thread_id || null };
+  const text = kind === "publish-all"
+    ? `Review page: «Всё прочитал, всё ок» for ${files.length} files. Read reviews/* and meta/submit in this artifact's db.`
+    : `Review page sent (${sub.n} verdicts). Read reviews/* and meta/submit in this artifact's db.`;
+  dockSay("Отправляю…"); document.getElementById("dockst").dataset.fresh = "1";
+  let rang = false, err = null;
+  if (comments && canSend === "available") {
+    try {
+      let res = null;
+      if (sub.thread_id) { try { res = await comments.sendToClaude({ threadId: sub.thread_id, text }); } catch (e) { if (e && (e.code === "consent_required" || e.code === "forbidden")) throw e; } }
+      if (!res) res = await comments.sendToClaude({ anchor: await comments.anchorFor(document.querySelector("h1")), text });
+      rang = true; sub.thread_id = res.threadId || sub.thread_id;
+    } catch (e) { err = e && e.code === "consent_required" ? "Сохранено, но Claude не разбужен: разреши странице комментарии." : "Не отправилось: " + (e && e.code || "ошибка"); }
+  } else err = "Сохранено. Чтобы будить Claude, разреши странице комментарии (меню артефакта → Permissions).";
+  try { await Promise.all(writes); await db.doc("meta/submit").set(sub); submit = sub; }
+  catch (e) { err = "Не сохранилось: " + (e.message || e.code || e); }
+  dockSay(err || (kind === "publish-all" ? "Готово: все страницы отмечены «ок». Чтобы они вышли на сайт, напиши «ок» в их PR или скажи мне в сессии, и я смержу их сам." : "Отметки отправлены " + new Date(at).toLocaleString("ru-RU")));
+}
+document.getElementById("allok").onclick = () => ring("publish-all");
+document.getElementById("send").onclick = () => ring("send");
+boot();
+(async () => {
+  try { db = await window.claude?.use?.("db"); } catch { db = null; }
+  if (!db) { manifest && manifest.items.forEach(i => drawVerdict(i.file)); drawStatus(); return; }
+  try { comments = await window.claude?.use?.("comments"); canSend = comments ? await comments.canSendToClaude() : "off"; } catch { comments = null; }
+  document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && comments) { try { canSend = await comments.canSendToClaude(); } catch {} } });
+  try { db.doc("meta/submit").onSnapshot(s => { submit = (s.exists && s.data()) || null; drawStatus(); }, () => {}); } catch {}
+  try { db.doc("meta/status").onSnapshot(s => { status = (s.exists && s.data()) || null; drawStatus(); }, () => {}); } catch {}
+  drawStatus();
+  try {
+    db.collection("reviews").onSnapshot(snap => {
+      reviews = {}; (snap.docs || snap).forEach(d => { const v = d.data ? d.data() : d; if (v?.file) reviews[v.file] = v; });
+      if (manifest) { drawRail(); manifest.items.forEach(i => drawVerdict(i.file)); }
+    });
+  } catch {}
+  try {
+    db.collection("recheck").onSnapshot(snap => {
+      rechecks = {}; (snap.docs || snap).forEach(d => { const v = d.data ? d.data() : d; if (v?.file) rechecks[v.file] = v; });
+      if (manifest) { drawRail(); manifest.items.forEach(i => drawVerdict(i.file)); }
+    });
+  } catch {}
+})();
+</script>

@@ -1,0 +1,19 @@
+{
+  "window": { "start": "{{date-30}}", "end": "{{date-3}}" },
+  "first_incomplete_date": "{{date-4}}",
+  "property": "sc-domain:shorebook.example",
+  "pages": [
+    { "url": "https://shorebook.example/", "impressions": 140, "clicks": 9, "ctr": 0.0643, "position": 6.2 },
+    { "url": "https://shorebook.example/blog/how-to-read-a-tide-chart", "impressions": 64, "clicks": 1, "ctr": 0.0156, "position": 14.2 },
+    { "url": "https://shorebook.example/blog/best-time-of-day-to-surf", "impressions": 21, "clicks": 0, "ctr": 0, "position": 41.0 },
+    { "url": "https://shorebook.example/blog/surf-log-template", "impressions": 12, "clicks": 0, "ctr": 0, "position": 38.5 }
+  ],
+  "page_queries": [
+    { "url": "https://shorebook.example/", "query": "shorebook", "impressions": 118, "clicks": 9, "ctr": 0.0763, "position": 1.4 },
+    { "url": "https://shorebook.example/blog/how-to-read-a-tide-chart", "query": "how to read a tide chart", "impressions": 31, "clicks": 1, "ctr": 0.0323, "position": 12.8 },
+    { "url": "https://shorebook.example/blog/how-to-read-a-tide-chart", "query": "tide chart surfing", "impressions": 18, "clicks": 0, "ctr": 0, "position": 16.0 },
+    { "url": "https://shorebook.example/blog/best-time-of-day-to-surf", "query": "best time to surf", "impressions": 15, "clicks": 0, "ctr": 0, "position": 43.1 },
+    { "url": "https://shorebook.example/blog/surf-log-template", "query": "surf log template", "impressions": 7, "clicks": 0, "ctr": 0, "position": 36.0 },
+    { "url": "https://shorebook.example/blog/surf-log-template", "query": "surf journal", "impressions": 5, "clicks": 0, "ctr": 0, "position": 42.0 }
+  ]
+}

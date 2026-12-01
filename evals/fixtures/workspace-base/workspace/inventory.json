@@ -1,0 +1,48 @@
+{
+  "origin": "https://shorebook.example",
+  "defaultLocale": "en",
+  "sitemaps": [
+    {
+      "url": "https://shorebook.example/sitemap.xml",
+      "status": "ok",
+      "kind": "urlset",
+      "count": 6
+    }
+  ],
+  "counts": {
+    "urls": 6,
+    "pages": 6,
+    "collections": 0
+  },
+  "collections": [],
+  "surfaces": [
+    {
+      "dir": "src/content/blog",
+      "pattern": "<slug>.md",
+      "count": 3,
+      "locales": [],
+      "keys": [
+        "description",
+        "pubDate",
+        "title"
+      ],
+      "matched": 3,
+      "routes": [
+        "/blog/<slug>"
+      ]
+    }
+  ],
+  "stack": {
+    "package_dir": ".",
+    "framework": "astro",
+    "scripts": {
+      "build": "astro build"
+    },
+    "indexnow": false,
+    "manager": "npm",
+    "hints": [
+      "astro"
+    ]
+  },
+  "scan_truncated": false
+}
