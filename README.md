@@ -12,7 +12,7 @@ Every page and every fix reaches you as a pull request, and for a site built on 
 
 You give the agent your site's address and the repo folder. It goes through three steps, or two for basic optimization, and records where it stopped after each one, so you can leave and come back.
 
-1. **Profile, about ten minutes.** The agent reads the site, the sitemap, robots.txt and the repo on its own, shows what it found and asks up to eight questions: who comes from search, what that person wants to do, where to lead them in the product, what we never say, a sample of your writing, competitors, languages, and how many pages a week you're ready to read.
+1. **Profile, about ten minutes.** The agent reads the site, the sitemap, robots.txt and the repo on its own, shows what it found and asks up to ten questions: who comes from search, what that person wants to do, where to lead them in the product, what we never say, a sample of your writing, competitors, languages, how many pages a week you're ready to read, where your readers talk about the job they're doing, and what you already know about their pains.
 
    Then comes **the fork**: the agent proposes the content system or basic optimization, shows what it bases the choice on and waits for your decision.
 
