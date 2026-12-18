@@ -1,27 +1,29 @@
 # SEO Machine
 
-Скилл для агента, который приводит людей из поиска в твой продукт. Агент работает в репозитории продукта, твоим Claude Code или Codex, и сначала решает с тобой, что проекту нужно. Если проекту нужна SEO-система, агент находит, что ищут твои люди, собирает стратегию и контент-план, пишет страницы и после публикации следит, как они растут в поиске. Если хватает базовой оптимизации, он чинит заголовки, описания, разметку и карту сайта одним PR и подключает Search Console.
+**English** · [Русский](README.ru.md)
 
-Каждая страница и каждая правка приходят к тебе пулл-реквестом, а для сайта на конструкторе вроде Tilda или Webflow агент готовит список правок, которые ты вставляешь сам. Контент-система работает и на таком сайте: каждую новую страницу агент присылает пакетом для вставки, где есть адрес, заголовок, описание, текст в HTML и куда что вставлять. Ты читаешь пакет и говоришь «ок», вставляешь страницу и присылаешь её адрес, а агент проверяет её на сайте и отправляет в поиск. Читатели видят новую страницу только после твоего «ок»: читаешь её PR, пишешь в нём «ок», и следующий запуск сам его смержит, когда пройдут проверки. Если хочешь нажимать merge сам, агент оставит эту кнопку тебе.
+An agent skill that brings people from search to your product. The agent works in your product's repo, through your own Claude Code or Codex, and first decides with you what the project needs. If it needs an SEO system, the agent finds out what your people search for, builds a strategy and a content plan, writes the pages, and after they go live tracks how they grow in search. If basic optimization is enough, it fixes titles, descriptions, markup and the sitemap in one PR and connects Search Console.
 
-**Статус: v0.9, бета.** Первая сессия на своём продукте работает от начала до конца. Регулярный запуск по расписанию и работа в Codex пока бета.
+Every page and every fix reaches you as a pull request, and for a site built on Tilda, Webflow or a similar builder the agent prepares a list of fixes you paste in yourself. The content system works on such a site too: the agent sends each new page as a paste pack with the address, the title, the description, the body as HTML and where each piece goes. You read the pack and say "ok", paste the page and send its address, and the agent checks the page on the site and submits it to search engines. Readers see a new page only after your "ok": you read its PR, write "ok" in it, and the next run merges it on its own once the checks pass. If you'd rather press merge yourself, the agent leaves that button to you.
 
-## Что будет в первой сессии
+**Status: v0.9, beta.** The first session on your own product works from start to finish. Scheduled runs and Codex support are still in beta.
 
-Ты даёшь адрес сайта и папку репозитория. Агент проходит три шага, а при базовой оптимизации два, и после каждого записывает, где остановился, поэтому можно уйти и вернуться.
+## What happens in the first session
 
-1. **Профиль, минут десять.** Агент сам читает сайт, sitemap, robots.txt и репозиторий, показывает, что нашёл, и задаёт до восьми вопросов: кто приходит из поиска, что этот человек хочет сделать, куда его вести в продукте, чего мы никогда не говорим, пример твоего текста, конкуренты, языки, сколько страниц в неделю ты готов читать.
+You give the agent your site's address and the repo folder. It goes through three steps, or two for basic optimization, and records where it stopped after each one, so you can leave and come back.
 
-   Затем **развилка**: агент предлагает контент-систему или базовую оптимизацию, показывает, на что опирается, и ждёт твоего решения.
+1. **Profile, about ten minutes.** The agent reads the site, the sitemap, robots.txt and the repo on its own, shows what it found and asks up to eight questions: who comes from search, what that person wants to do, where to lead them in the product, what we never say, a sample of your writing, competitors, languages, and how many pages a week you're ready to read.
 
-2. **Контент-система: стратегия.** Исследование спроса и `STRATEGY.md` с кластерами запросов. Ты отмечаешь каждый «да», «нет» или «позже», и отмеченное становится планом.
-3. **Контент-система: первая страница.** Бриф, черновик, проверка другой моделью и PR. Если у сайта нет блога, а стек подходит (статический сайт, Next.js на App Router, Vite и React), первая страница приходит вместе с маленьким блогом в том же PR.
+   Then comes **the fork**: the agent proposes the content system or basic optimization, shows what it bases the choice on and waits for your decision.
 
-Базовая оптимизация вместо шагов 2 и 3: один PR с правками для поиска, подключение Search Console, после merge отправка sitemap и адресов в поисковики, черновик карточки в сторе, если людей приводит стор.
+2. **Content system: strategy.** Demand research and a `STRATEGY.md` with query clusters. You mark each cluster "yes", "no" or "later", and what you marked becomes the plan.
+3. **Content system: first page.** A brief, a draft, a review by another model and a PR. If the site has no blog and the stack fits (a static site, Next.js with the App Router, Vite with React), the first page arrives together with a small blog in the same PR.
 
-## Установка
+Basic optimization replaces steps 2 and 3: one PR of search fixes, a Search Console connection, sitemap and URL submission to search engines after the merge, and a draft store listing if people find the product through an app store.
 
-Нужны Node.js 20 или новее, git и [GitHub CLI](https://cli.github.com) (`gh`), через который агент открывает PR.
+## Installation
+
+You need Node.js 20 or newer, git and the [GitHub CLI](https://cli.github.com) (`gh`), which the agent uses to open PRs.
 
 Claude Code:
 
@@ -35,56 +37,56 @@ Codex:
 git clone https://github.com/kirillgreen/seo-machine ~/.agents/skills/seo-machine
 ```
 
-Обновление: `git -C <папка скилла> pull`.
+To update: `git -C <skill folder> pull`.
 
-В Codex скилл можно положить и в репозиторий продукта, в `.agents/skills/seo-machine`. Песочнице `workspace-write` нужна сеть и доступ к рабочей папке, а git-хуки, которые пишут за её пределами, остановят PR: как запустить Codex и что делать в этих случаях, написано в `references/codex.md`.
+In Codex you can also put the skill inside the product repo, in `.agents/skills/seo-machine`. The `workspace-write` sandbox needs network access and access to the skill's workspace (`~/seo-machine/<site>/`), and git hooks that write outside it will stop the PR: `references/codex.md` explains how to launch Codex and what to do in these cases.
 
-## Первый запуск
+## First run
 
-Открой агента в папке продукта и напиши:
+Open the agent in your product's folder and write:
 
 ```
-Подключи SEO Machine к моему продукту. Сайт: https://example.com, репозиторий — эта папка.
+Connect SEO Machine to my product. Site: https://example.com, the repo is this folder.
 ```
 
-Агент заведёт рабочую папку `~/seo-machine/<сайт>/`: там лежат профиль, стратегия, план, брифы и отчёты. В репозиторий продукта попадают только страницы и правки через PR, стратегия остаётся у тебя, даже если репозиторий публичный.
+The agent sets up a workspace at `~/seo-machine/<site>/` that holds the profile, the strategy, the plan, the briefs and the reports. Only pages and fixes reach the product repo, through PRs, so the strategy stays with you even if the repo is public.
 
-## Данные о спросе
+## Demand data
 
-- **Бесплатно, по умолчанию.** Автокомплит Google и Bing, Search Console, sitemap конкурентов и чтение выдачи. Этого хватает, чтобы понять, какие фразы люди ищут, но объёмов он не даёт: в стратегии такие кластеры стоят как «нет данных».
-- **DataForSEO, твоим ключом.** Объёмы, ключи конкурентов, выдача с блоком «Люди также спрашивают». Агент сначала показывает оценку стоимости и тратит только в пределах лимитов на запуск и на месяц, которые ты задашь. Например, на одном небольшом приложении запрос по 106 фразам стоил $0.09 и дал объёмы для 71 из них, у остальных данных нет.
-- **Bukvarix** для русских запросов и Яндекса, бесплатно.
+- **Free, by default.** Google and Bing autocomplete, Search Console, competitors' sitemaps and reading the search results. This is enough to see which phrases people search for, but it gives no volumes: the strategy marks such clusters "no data".
+- **DataForSEO, with your key.** Volumes, competitors' keywords, and search results with the "People also ask" block. The agent shows a cost estimate first and spends only within the per-run and monthly limits you set. On one small app, for example, a request for 106 phrases cost $0.09 and returned volumes for 71 of them; the rest had no data.
+- **Bukvarix** for Russian-language queries and Yandex, free.
 
 ## Search Console
 
-Без Search Console агент пишет страницы и отправляет их в IndexNow, но не видит показов и кликов. Если `gcloud` у тебя уже настроен с доступом к Search Console, подключение готово сразу. Иначе это около восьми шагов в Google Cloud со своим OAuth-клиентом, один раз; агент проведёт по ним, когда дойдёт до этого.
+Without Search Console the agent writes pages and submits them to IndexNow, but it can't see impressions or clicks. If your `gcloud` already has access to Search Console, the connection works right away. Otherwise it takes about eight steps in Google Cloud with your own OAuth client, once, and the agent walks you through them when it gets there.
 
-## Чего агент никогда не делает
+## What the agent never does
 
-- Не мержит без твоего «ок» и не деплоит. После «ок» мержит только ту версию PR, которую ты прочитал, и только при зелёных проверках; если PR изменился, попросит прочитать его ещё раз.
-- Не тратит деньги сверх лимитов. На бесплатном провайдере лимит ноль.
-- Не пишет страницу без проверки другой моделью и не придумывает факты: у каждого утверждения на странице есть источник в брифе.
-- Не называет страницу «в индексе», пока Search Console этого не подтвердил, и не показывает ноль там, где источник не подключён.
+- It never merges without your "ok" and never deploys. After your "ok" it merges only the version of the PR you read, and only with green checks; if the PR has changed since, it asks you to read it again.
+- It never spends money beyond your limits. On the free provider the limit is zero.
+- It never writes a page without a review by another model and never makes up facts: every claim on a page has a source in the brief.
+- It never calls a page "indexed" until Search Console confirms it, and never shows a zero where the source isn't connected.
 
-## Регулярный запуск (бета)
+## Scheduled runs (beta)
 
-Раз в неделю агент может сам проверить новые цифры, предложить следующие страницы и написать черновики пулл-реквестами. Агент предложит расписание в конце первой сессии, на любом из двух путей, и сам всё поставит после твоего «да».
+Once a week the agent can check the new numbers on its own, propose the next pages and write drafts as pull requests. It offers a schedule at the end of the first session, on either path, and sets everything up itself after your "yes".
 
-- **`launchd` или `cron` с `claude -p`.** Скрипт запуска и файл разрешений лежат в `~/.config/seo-machine/`, вне рабочей папки: так Claude Code применяет разрешения, даже если папке не дали доверие, а запуск не может переписать себе правила на следующую неделю. Скрипт называет папку скилла полным путём, без ссылок, потому что при таком запуске Claude Code не видит скиллы из `~/.claude/skills`.
-- **Запланированная задача в приложении Claude.** Задаче хватает команды `/seo-machine run --site <сайт>`. Один раз открой рабочую папку в обычной сессии, чтобы приложение ей доверяло.
-- **Codex.** Запуск по расписанию только считает и предлагает: песочница не даёт ему коммитить, поэтому страницы и публикацию делай в обычной сессии.
+- **`launchd` or `cron` with `claude -p`.** The launch script and the permissions file live in `~/.config/seo-machine/`, outside the workspace. This way Claude Code applies the permissions even if the folder was never trusted, and a run can't rewrite its own rules for next week. The script names the skill folder by its full path, without symlinks, because Claude Code launched like this doesn't see the skills in `~/.claude/skills`.
+- **A scheduled task in the Claude app.** The task needs only the command `/seo-machine run --site <site>`. Open the workspace once in a regular session so the app trusts it.
+- **Codex.** A scheduled run only counts and proposes, because the sandbox won't let it commit: write pages and publish them in a regular session.
 
-Подробные рецепты лежат в `references/run.md`.
+The detailed recipes are in `references/run.md`.
 
-## На чём проверено
+## Where it has been tested
 
-- **Приложение для изучения иностранных слов карточками.** Метод скилла сначала прогнали на нём руками, и за три месяца недельные показы в Google выросли в десятки раз. Скилл собран из этого прогона.
-- **Читалка электронных книг для iPhone, сайт без блога.** Агент в роли участника прошёл первую сессию: профиль, стратегию из шести кластеров, первую страницу с перекрёстной проверкой и PR вместе с блогом.
+- **A flashcard app for learning foreign words.** The skill's method was first run on it by hand, and over three months its weekly impressions in Google grew dozens of times over. The skill is built from that run.
+- **An ebook reader for iPhone whose site had no blog.** An agent standing in for a real user went through the first session: the profile, a strategy of six clusters, the first page with a cross-check by another model, and a PR together with the blog.
 
-## Устройство
+## How it works inside
 
-`SKILL.md` ведёт агента по этапам, `references/` описывает каждый этап, `scripts/` делают детерминированную работу (HTTP, Search Console, файлы, арифметика) и никогда не вызывают модель. Тесты: `npm test`.
+`SKILL.md` leads the agent through the stages, `references/` describes each stage, and `scripts/` do the deterministic work (HTTP, Search Console, files, arithmetic) and never call a model. Tests: `npm test`.
 
-## Лицензия
+## License
 
 MIT

@@ -355,8 +355,9 @@ test('the review on another model names a form for Claude Code and for Codex, an
   assert.match(gates, /In Codex, a subagent on another model, or `codex exec -m <model>` started from an interactive session/);
   const skill = await readFile(path.join(REPO, 'SKILL.md'), 'utf8');
   assert.match(skill, /`references\/codex\.md`/);
-  const readme = await readFile(path.join(REPO, 'README.md'), 'utf8');
-  assert.match(readme, /`references\/codex\.md`/);
+  for (const f of ['README.md', 'README.ru.md']) {
+    assert.match(await readFile(path.join(REPO, f), 'utf8'), /`references\/codex\.md`/, `${f} does not point to references/codex.md`);
+  }
   const codex = await readFile(path.join(REPO, 'references', 'codex.md'), 'utf8');
   for (const needle of [
     '~/.agents/skills/seo-machine',
@@ -708,7 +709,7 @@ test('no Russian surface uses «слить» for a merge: docs, templates, scrip
 // After the owner's «ок» the agent merges (scripts/pr.mjs mergeApproved),
 // so no owner-facing surface asks the owner to merge, and the PR body says what «ок» does.
 test('no owner-facing surface tells the owner to merge: the agent merges after their «ок»', async () => {
-  const files = ['SKILL.md', 'README.md'];
+  const files = ['SKILL.md', 'README.md', 'README.ru.md'];
   const walk = async (dir, ext) => {
     for (const e of await readdir(path.join(REPO, dir), { withFileTypes: true })) {
       const rel = path.join(dir, e.name);
@@ -1058,7 +1059,8 @@ test('the content system on a hosted platform is in every doc that routes a page
   assert.match(await read('references/run.md'), /note paste — /);
   assert.match(await read('references/publish.md'), /\n## A site with no repo\n/);
   assert.match(await read('SKILL.md'), /scripts\/paste\.mjs/);
-  assert.match(await read('README.md'), /пакетом для вставки/);
+  assert.match(await read('README.md'), /as a paste pack/);
+  assert.match(await read('README.ru.md'), /пакетом для вставки/);
   const strategy = await read('references/strategy.md');
   assert.match(strategy, /one self-contained HTML block \(script and style inline, no outside requests\)/);
   assert.match(strategy, /a static version/);
