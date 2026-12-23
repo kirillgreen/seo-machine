@@ -878,6 +878,47 @@ test('a Next middleware whose matcher catches /blog/… gets a warn line naming 
   assert.equal(third.result.middleware, undefined);
 });
 
+test('AC-18: the proxy the nextjs-app scaffold adds gets no middleware line; the same matcher in a file of the owner\'s still does', async (t) => {
+  const own = await readFile(path.join(REPO_ROOT, 'templates', 'scaffolds', 'nextjs-app', 'proxy.ts'), 'utf8');
+  for (const file of ['src/proxy.ts', 'middleware.ts']) {
+    const { result } = await detect(t, { repo: await nextRepo(t, { [file]: own }), script: liveHome() });
+    assert.deepEqual(middlewareLines(result), [], file);
+    assert.equal(result.middleware, undefined, file);
+  }
+  const matcher = /export const config = .*/.exec(own)[0];
+  // The owner's formatter: single quotes, no semicolons, one address per line.
+  const formatted = own.replaceAll('"', "'").replace(/;$/gm, '').replace(/matcher: \[(.*), (.*)\]/, 'matcher: [\n    $1,\n    $2,\n  ]');
+  assert.match(formatted, /matcher: \[\n/);
+  assert.deepEqual(middlewareLines((await detect(t, { repo: await nextRepo(t, { 'proxy.ts': formatted }), script: liveHome() })).result), []);
+  // The owner pasted the scaffold's lines, comments included, into a middleware for the whole site.
+  const wider = own.replace(matcher, 'export const config = { matcher: ["/((?!api).*)"] };');
+  const merged = await detect(t, { repo: await nextRepo(t, { 'src/proxy.ts': wider }), script: liveHome() });
+  assert.equal(merged.result.middleware?.length, 1);
+  const theirs = await nextRepo(t, { 'src/proxy.ts': `export default function proxy() {}\n${matcher}\n` });
+  const { result } = await detect(t, { repo: theirs, script: liveHome() });
+  assert.equal(result.middleware?.length, 1);
+  assert.match(middlewareLines(result)[0], /^warn middleware — src\/proxy\.ts: matcher /);
+});
+
+test('AC-8: on a built static-html repo detect finds the Markdown source and never the copies the host serves', async (t) => {
+  for (const publicDir of ['public', '.']) {
+    const repo = await tempDir(t, 'seo-detect-copies-');
+    const post = (title) => `---\ntitle: "${title}"\ndescription: "About ${title}."\ndate: 2026-10-01\n---\n\nAll about ${title}.\n`;
+    await writeTree(repo, {
+      'seo/blog.config.json': JSON.stringify({
+        origin: CARDS, public_dir: publicDir, site_name: 'Cards', blog_title: 'Guides', blog_description: 'Guides.', default_locale: 'en',
+      }),
+      'content/blog/alpha.md': post('Alpha'), 'content/blog/beta.md': post('Beta'), 'content/blog/gamma.md': post('Gamma'),
+    });
+    const { buildBlog } = await import('../templates/scaffolds/static-html/seo/build-blog.mjs');
+    const built = await buildBlog({ root: repo });
+    assert.equal(built.written.filter((f) => f.endsWith('.md')).length, 4, 'the build wrote no copies, so this proves nothing');
+    const { result } = await detect(t, { repo, script: liveHome() });
+    assert.deepEqual(result.surfaces.map((s) => s.dir), ['content/blog'], publicDir);
+    assert.doesNotMatch(summaryLines(result).join('\n'), /blog\/(alpha|beta|gamma)|public\/blog/);
+  }
+});
+
 test('middleware matcher shapes: a string, objects with source, the next-intl pattern, a proxy file, no matcher at all, and unread shapes as a softer note', async (t) => {
   const catches = [
     ['middleware.js', "export const config = { matcher: '/blog/:slug*' };\n", ['/blog/:slug*']],

@@ -65,14 +65,25 @@ const SEO_FILES = ['seo/build-blog.mjs', 'seo/blog.config.json'];
 const MAX_TEXT = 2 * 1024 * 1024;
 // A page source above this is refused, by the gate and by the builder: the parser stays fast below it.
 const MAX_PAGE = 256 * 1024;
-const GENERATOR_META = '<meta name="generator" content="seo-machine build-blog">';
+// What the builder leaves in each file it writes: a tag in a page's head, a copy's last line.
+const BUILT = {
+  '.html': (bytes) => bytes.includes('<meta name="generator" content="seo-machine build-blog">'),
+  '.md': (bytes) => bytes.toString('latin1').trimEnd().endsWith('<!-- seo-machine build-blog -->'),
+};
+
+// The names Next.js reads an app's proxy (Next 16) or middleware from, `pageExtensions` of the
+// app's own included (middleware.page.ts); a test, a type or a config file is none. An app has
+// one, at its root or in src/.
+const NEXT_PROXY = /^(?:proxy|middleware)\.(?!(?:.*\.)?(?:test|spec|d|conf|config)\.)(?:[\w-]+\.)*[cm]?[jt]sx?$/;
 
 // Extra paths a scaffold may touch. nextjs-app: `<word>` is the last segment of
 // the first surface dir, its folder under app/ or src/app/, directly or under one
 // [segment] or (group); in a monorepo every path sits under `scaffold_package_dir`
-// (`pkg`), except the lockfiles, which may also sit at the repo root. static-html: the builder and its config under seo/, and
-// robots.txt and sitemap.xml in the folder the host serves (`scaffold_public_dir`);
-// the Markdown source and the generated blog/ there are allowed on their own.
+// (`pkg`), except the lockfiles, which may also sit at the repo root. Its proxy may only
+// be added, to an app that has none (`secondProxies`). static-html: the builder and
+// its config under seo/, and robots.txt and sitemap.xml in the folder the host serves
+// (`scaffold_public_dir`); the Markdown source and the generated blog/ there are allowed
+// on their own.
 const LOCKFILES = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
 // A scaffold template's placeholder (`__SITE_NAME__`, `__CTA_URL__`) the recipe replaces before open.
 const PLACEHOLDER = /__[A-Z][A-Z_]*__/;
@@ -102,6 +113,7 @@ const SCAFFOLDS = {
         ].map((f) => `${pkg}${f}`),
         ...LOCKFILES,
       ],
+      proxies: ['', 'src/'].flatMap((dir) => [`${pkg}${dir}proxy.ts`, `${pkg}${dir}middleware.ts`]),
     };
   },
 };
@@ -247,8 +259,10 @@ function allowlist(inventory, scaffold, publicDir, generated, packageDir = null)
     if (generated && p.startsWith(generated)) return true;
     return extra.files.includes(p) || extra.prefixes.some((pre) => p.startsWith(pre)) || extra.under?.(p) === true;
   };
+  // Whether `p` is where the scaffold puts the app's proxy.
+  allow.proxy = (p) => extra.proxies?.includes(p) === true;
   // A file the scaffold brings (its templates' places), as opposed to a page or a surface file.
-  allow.scaffold = (p) => extra.files.includes(p) || extra.prefixes.some((pre) => p.startsWith(pre)) || extra.under?.(p) === true;
+  allow.scaffold = (p) => extra.files.includes(p) || extra.prefixes.some((pre) => p.startsWith(pre)) || extra.under?.(p) === true || allow.proxy(p);
   return allow;
 }
 
@@ -1117,13 +1131,14 @@ export async function runPr({
   const generated = publicDir === null ? null : `${publicDir === '.' ? '' : `${publicDir}/`}blog/`;
   const allowed = allowlist(await readJson(ws, 'inventory.json', { surfaces: [] }), scaffold, publicDir, generated, packageDirOf(config));
   // The session's change set: paths that differ from the merge-base AND from the remote PR branch.
+  // `all` is everything the PR changes, what an earlier open pushed included.
   const changeSet = async (target) => {
     const against = (from) => ['diff', ...DIFF_FLAGS, '--raw', '-z', ...(target ? [from, target] : ['--cached', from])];
     const mergeBase = (await wgx(['merge-base', `refs/remotes/origin/${base}`, 'HEAD'])).stdout.trim();
     const fromBase = parseRawDiff((await wgx(against(mergeBase))).stdout);
-    if (!remote) return { mergeBase, entries: fromBase };
+    if (!remote) return { mergeBase, entries: fromBase, all: fromBase };
     const fromRemote = new Set(parseRawDiff((await wgx(against(remoteRef))).stdout).map((e) => e.path));
-    return { mergeBase, entries: fromBase.filter((e) => fromRemote.has(e.path)) };
+    return { mergeBase, entries: fromBase.filter((e) => fromRemote.has(e.path)), all: fromBase };
   };
   // ─── The static-html gate ───
   // The generated blog is deterministic, so it is checked by rebuilding it: the
@@ -1134,14 +1149,24 @@ export async function runPr({
   const touchesBlog = (entries) => publicDir !== null &&
     entries.some((e) => e.path.startsWith('content/blog/') || e.path.startsWith('seo/') || e.path.startsWith(generated));
   const buildFailed = (why) => prError('PR_BUILD_FAILED', `seo-machine: the blog does not build from what ${branch} holds (${why}); nothing was pushed. Fix the Markdown or seo/blog.config.json, run the build, then open again.`);
-  // The blog paths the gate reads; nothing else of the tree is listed.
+  // The blog paths the gate reads; the rest of the tree is listed only for a proxy the branch adds.
   const blogPaths = pub === null ? [] : ['content/blog', 'seo', `${pub}blog`, `${pub}sitemap.xml`, `${pub}robots.txt`];
   // Those paths at `rev`, the index ('') or a commit: path → { mode, oid }, from the
   // repo root whatever the cwd is.
-  const treeAt = async (rev) => {
-    const out = (await wgx(rev
-      ? ['ls-tree', '-r', '-z', '--full-tree', rev, '--', ...blogPaths]
-      : ['ls-files', '-s', '-z', '--full-name', '--', ...blogPaths.map((p) => `:(top,literal)${p}`)])).stdout;
+  const treeAt = async (rev) => parseTree((await wgx(rev
+    ? ['ls-tree', '-r', '-z', '--full-tree', rev, '--', ...blogPaths]
+    : ['ls-files', '-s', '-z', '--full-name', '--', ...blogPaths.map((p) => `:(top,literal)${p}`)])).stdout, rev);
+  // The proxies at `rev`: the files with such a name directly in the folders Next.js looks in.
+  const app = [null, '.'].includes(packageDirOf(config)) ? '' : `${packageDirOf(config)}/`;
+  const proxyDirs = [app, `${app}src/`];
+  const isProxy = (p) => NEXT_PROXY.test(path.posix.basename(p)) && proxyDirs.includes(p.slice(0, -path.posix.basename(p).length));
+  const proxiesAt = async (rev) => {
+    const lists = await Promise.all(proxyDirs.map(async (dir) => parseTree((await wgx(rev
+      ? ['ls-tree', '-z', '--full-tree', rev, ...(dir ? ['--', dir] : [])]
+      : ['ls-files', '-s', '-z', '--full-name', '--', `:(top,glob)${dir.replace(/[\\*?[]/g, '\\$&')}*`])).stdout, rev)));
+    return new Map(lists.flatMap((tree) => [...tree]).filter(([p]) => isProxy(p)));
+  };
+  const parseTree = (out, rev) => {
     const tree = new Map();
     for (const rec of out.split('\0')) {
       const tab = rec.indexOf('\t');
@@ -1157,12 +1182,29 @@ export async function runPr({
     return (await wgx(['cat-file', 'blob', oid], { encoding: 'buffer' })).stdout;
   };
   const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pageDir = generated === null ? null : new RegExp(`^${escapeRe(generated)}[^/]+/index\\.html$`);
+  const pageDir = generated === null ? null : new RegExp(`^${escapeRe(generated)}[^/]+/index\\.(?:html|md)$`);
   const algoOf = (tree) => (tree.values().next().value?.oid.length === 64 ? 'sha256' : 'sha1');
   const template = async () => lfBytes(await readFile(builderTemplate));
-  const builtByUs = async (oid) => {
-    const bytes = oid && !/^0+$/.test(oid) ? await blob(oid) : null;
-    return bytes !== null && bytes.includes(GENERATOR_META);
+  const builtByUs = async (p, oid) => {
+    const ours = BUILT[path.posix.extname(p)];
+    const bytes = ours && oid && !/^0+$/.test(oid) ? await blob(oid) : null;
+    return bytes !== null && ours(bytes);
+  };
+
+  // The proxies this branch adds beside another: path → what is wrong. An app's own proxy may
+  // hold its sign-in, and Next.js runs one file, so a second one could switch it off. The
+  // owner's may have come to the default branch after this branch was made or pushed, so that
+  // tree counts as well, whatever this open changes and with or without the scaffold.
+  const secondProxies = async (all, rev) => {
+    const problems = new Map();
+    const added = all.filter((e) => /^0+$/.test(e.oldOid) && isProxy(e.path)).map((e) => e.path);
+    if (!added.length) return problems;
+    const [here, theirs] = await Promise.all([rev, baseRef].map(proxiesAt));
+    for (const p of added) {
+      const other = [...theirs, ...here].find(([q, t]) => q !== p || t.oid !== here.get(p)?.oid);
+      if (other) problems.set(p, `the app already has ${other[0]}, and Next.js runs one; delete the scaffold's`);
+    }
+    return problems;
   };
 
   // seo/blog.config.json must point the build at this site and at the served folder
@@ -1275,36 +1317,52 @@ export async function runPr({
           refused.push(`${rel} (larger than 2 MB)`);
         }
       }
+      // An owner's Markdown at a copy's address, on this branch's base or by now on the default
+      // branch: the build would replace it, whatever this open changes.
+      const notOurs = new Set();
+      const copies = [...expected.keys()].filter((rel) => rel.endsWith('.md'));
+      const theirs = await treeAt(baseRef);
+      const old = new Map(entries.map((e) => [e.path, e.oldOid]));
+      for (const rel of copies) {
+        for (const oid of new Set([old.get(rel), theirs.get(rel)?.oid])) {
+          if (!oid || /^0+$/.test(oid) || oid === blobOid(expected.get(rel), algo) || (await builtByUs(rel, oid))) continue;
+          notOurs.add(rel);
+        }
+      }
+      for (const rel of notOurs) refused.push(`${rel} (the site's own file: the build did not write it; ask the user to move it)`);
       // What the session staged under blog/: exactly the build's bytes, or a page it wrote and now removes.
       for (const e of entries) {
         if (!e.path.startsWith(generated) || tooBig.has(e.path)) continue;
         const want = expected.get(e.path);
         if (/^0+$/.test(e.newMode)) {
           if (want) refused.push(`${e.path} (deleted, but the build writes it)`);
-          else if (!(await builtByUs(e.oldOid))) refused.push(`${e.path} (deleted; not a page the build wrote)`);
+          else if (!(await builtByUs(e.path, e.oldOid))) refused.push(`${e.path} (deleted; not a page the build wrote)`);
+        } else if (notOurs.has(e.path)) {
+          continue;
         } else if (!want) {
           refused.push(`${e.path} (the build does not write this file)`);
         } else if (tree.get(e.path)?.oid !== blobOid(want, algo)) {
-          refused.push(`${e.path} (not what seo/build-blog.mjs writes from the staged Markdown; rebuild, never edit the HTML)`);
+          refused.push(`${e.path} (not what seo/build-blog.mjs writes from the staged Markdown; rebuild, never edit a built file)`);
         }
       }
       // What the build writes is all there, and no page it would remove is left.
       for (const [rel, want] of expected) {
-        if (changed.has(rel) || tooBig.has(rel)) continue;
+        if (changed.has(rel) || tooBig.has(rel) || notOurs.has(rel)) continue;
         if (tree.get(rel)?.oid !== blobOid(want, algo)) refused.push(`${rel} (out of date: the build writes it from the staged Markdown; run the build and stage it)`);
       }
       for (const [p, t] of tree) {
         if (!pageDir.test(p) || expected.has(p) || changed.has(p) || t.mode !== '100644') continue;
-        if (await builtByUs(t.oid)) refused.push(`${p} (stale: its Markdown is gone and the build removes it)`);
+        if (await builtByUs(p, t.oid)) refused.push(`${p} (stale: the build no longer writes it and removes it)`);
       }
     });
     return [...refused, ...sizes];
   };
 
   // `rev` names the tree that is checked: the index ('') or the commit.
-  const refuse = async (entries, rev) => {
+  const refuse = async ({ entries, all }, rev) => {
     const refused = [];
     const undo = [];
+    const second = await secondProxies(all, rev);
     const tree = publicDir === null ? null : await treeAt(rev);
     const blog = touchesBlog(entries);
     // A config that builds into another folder or for another site is named before any path.
@@ -1317,7 +1375,10 @@ export async function runPr({
       if (e.newMode === SYMLINK_MODE) refused.push(`${e.path} (symlink)`);
       else if (e.newMode === SUBMODULE_MODE) refused.push(`${e.path} (submodule)`);
       else if (e.newMode === EXECUTABLE_MODE) refused.push(`${e.path} (executable)`);
-      else if (!allowed(e.path)) refused.push(`${e.path} (outside the allowlist)`);
+      else if (second.has(e.path)) continue;
+      else if (allowed.proxy(e.path)) {
+        if (!/^0+$/.test(e.oldOid)) refused.push(`${e.path} (the app's own file; the scaffold only adds one where there is none)`);
+      } else if (!allowed(e.path)) refused.push(`${e.path} (outside the allowlist)`);
       else if (Object.hasOwn(rootFiles, e.path) && !/^0+$/.test(e.newMode)) {
         const bytes = await blob(tree.get(e.path).oid);
         const problem = bytes === null ? 'larger than 2 MB' : rootFiles[e.path](bytes);
@@ -1325,6 +1386,7 @@ export async function runPr({
       }
       if (refused.length > before) undo.push(e.path);
     }
+    for (const [p, problem] of second) refused.push(`${p} (${problem})`);
     if (!refused.length && scaffold != null) {
       // A scaffold file that still holds a template placeholder ships it to the site: an
       // unfilled __CTA_URL__ is a live link to /blog/__CTA_URL__. The page and the lockfiles are
@@ -1397,7 +1459,7 @@ export async function runPr({
           await wgx(['update-index', '--add', '--cacheinfo', `100644,${oid},${rel}`]);
         }
         for (const [p, t] of tree) {
-          if (pageDir.test(p) && !files.has(p) && t.mode === '100644' && (await builtByUs(t.oid))) await wgx(['rm', '-q', '-f', '--', `:(top,literal)${p}`]);
+          if (pageDir.test(p) && !files.has(p) && t.mode === '100644' && (await builtByUs(p, t.oid))) await wgx(['rm', '-q', '-f', '--', `:(top,literal)${p}`]);
         }
       }, afterMerge);
       if (sizes.length) throw afterMerge(sizes.join(', '));
@@ -1416,7 +1478,7 @@ export async function runPr({
 
   await wgx(['add', '-A']);
   const staged = await changeSet(null);
-  await refuse(staged.entries, '');
+  await refuse(staged, '');
 
   if (await succeeds(wg(['diff', '--cached', '--quiet', ...DIFF_FLAGS, staged.mergeBase]))) {
     throw prError('PR_NOTHING', `seo-machine: nothing changed on ${branch} against ${base}. Edit the page first.`);
@@ -1468,7 +1530,7 @@ export async function runPr({
   }
   if (publicDir !== null && !(await succeeds(wg(['merge-base', '--is-ancestor', baseRef, 'HEAD'])))) await mergeBaseAndRebuild();
   const head = (await wg(['rev-parse', 'HEAD'])).stdout.trim();
-  await refuse((await changeSet(head)).entries, head);
+  await refuse(await changeSet(head), head);
 
   // The only push: the checked commit, by sha, to this page's branch, never forced.
   try {

@@ -54,6 +54,13 @@ const FRAMEWORKS = ['next', 'astro', 'nuxt', '@sveltejs/kit', 'gatsby', '@remix-
 const HINTS = ['next', 'vite', 'express', 'astro'];
 const ROUTER_DIRS = ['app', 'src/app'];
 const LAYOUT_EXTS = ['tsx', 'jsx', 'ts', 'js'];
+// The comment and the matcher of the proxy the nextjs-app scaffold adds
+// (templates/scaffolds/nextjs-app/proxy.ts), however the owner's formatter writes them. The
+// matcher counts too: an owner may paste the rest into a middleware for the whole site.
+const SCAFFOLD_PROXY = [
+  /^\/\/ seo-machine: the blog's Markdown copies\./m,
+  /\bmatcher:\s*\[\s*(["'])\/blog\1,\s*(["'])\/blog\/:slug\(\[\^\/\.\]\+\)\2,?\s*\]/,
+];
 const MIDDLEWARE_FILES = ['middleware', 'proxy'].flatMap((name) => ['', 'src/'].flatMap((dir) => ['ts', 'js', 'mjs'].map((ext) => `${dir}${name}.${ext}`)));
 const BLOG_PROBE = '/blog/seo-machine-check';
 const KEEP_SCRIPT = /check|verify|sitemap/;
@@ -439,7 +446,7 @@ async function nextMajor(repo, dir) {
 // /blog/… path, one with no matcher, and one whose matcher detect cannot read. Read as
 // text only; a file too large to be a middleware is unread. `proxy.*` is the middleware
 // only from Next 16 on: on an older next it is some other script and is skipped, and with
-// no version to read it is unread.
+// no version to read it is unread. The scaffold's own proxy is made for the blog: no finding.
 async function blogMiddleware(repo, found) {
   const findings = [];
   for (const dir of await nextApps(repo, found)) {
@@ -450,9 +457,11 @@ async function blogMiddleware(repo, found) {
       if (!info?.isFile()) continue;
       const proxy = /(^|\/)proxy\.\w+$/.test(rel);
       if (proxy && version.major !== null && version.major < 16) continue;
-      let reach = info.size > MAX_FILE_BYTES
+      const text = info.size > MAX_FILE_BYTES ? null : await readFile(path.join(repo, file), 'utf8');
+      if (text !== null && SCAFFOLD_PROXY.every((re) => re.test(text))) continue;
+      let reach = text === null
         ? { status: 'unread', reason: 'the file is larger than 1 MB' }
-        : middlewareReach(await readFile(path.join(repo, file), 'utf8'), BLOG_PROBE);
+        : middlewareReach(text, BLOG_PROBE);
       if (reach.status === 'misses') continue;
       if (proxy && version.major === null) {
         reach = { status: 'unread', reason: `proxy.* is the middleware only on Next 16 or later, and package.json gives next ${version.range === null ? 'no version' : JSON.stringify(version.range)}` };

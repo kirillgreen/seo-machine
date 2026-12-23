@@ -11,8 +11,9 @@
 // Settings: seo/blog.config.json (origin, public_dir, site_name, blog_title,
 // blog_description, default_locale; optionally fonts, font, font_head, theme).
 // Output, inside public_dir: blog/<slug>/index.html, blog/index.html (newest
-// first) and blog/sitemap.xml. Commit them with the source; the host serves them
-// as they are, so the site's own build and deploy do not change.
+// first) and blog/sitemap.xml, and an index.md beside each index.html: the same text as
+// Markdown, for AI agents (a noindex page has none). Commit them with the source; the host
+// serves them as they are, so the site's own build and deploy do not change.
 //
 // The same input always gives the same bytes: no clock, no randomness, and a
 // file is only written when its content differs. Markdown is a small subset
@@ -26,6 +27,14 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GENERATOR = 'seo-machine build-blog';
+// What tells a file this build wrote from one it must leave alone: a tag in the head, and
+// the last line of a copy (a text may quote it anywhere else).
+const HTML_MARK = `<meta name="generator" content="${GENERATOR}">`;
+const COPY_MARK = `<!-- ${GENERATOR} -->`;
+const OURS = {
+  'index.html': (text) => text.includes(HTML_MARK),
+  'index.md': (text) => text.trimEnd().endsWith(COPY_MARK),
+};
 const BLOG = 'blog';
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -796,7 +805,8 @@ function themeCss(config) {
 const jsonLd = (data) => JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 const ogLocale = (locale) => locale.replace('-', '_');
 
-function shell({ lang, title, description, canonical, head = [], body, css = '' }) {
+// `copy`: the page has a Markdown copy beside it, and the head names it.
+function shell({ lang, title, description, canonical, copy = true, head = [], body, css = '' }) {
   return [
     '<!doctype html>',
     `<html lang="${esc(lang)}">`,
@@ -806,7 +816,8 @@ function shell({ lang, title, description, canonical, head = [], body, css = '' 
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}">`,
     `<link rel="canonical" href="${esc(canonical)}">`,
-    `<meta name="generator" content="${GENERATOR}">`,
+    ...(copy ? [`<link rel="alternate" type="text/markdown" href="${esc(canonical)}index.md">`] : []),
+    HTML_MARK,
     ...head,
     `<style>\n${STYLE}${css ? `\n${css}` : ''}\n</style>`,
     '</head>',
@@ -844,6 +855,7 @@ function pageHtml(page, config) {
     title: `${page.title} · ${config.siteName}`,
     description: page.description,
     canonical,
+    copy: !page.noindex,
     css: themeCss(config),
     head: [
       ...(page.noindex ? ['<meta name="robots" content="noindex">'] : []),
@@ -899,6 +911,26 @@ function indexHtml(listed, config) {
     ],
   });
 }
+
+// The Markdown copies: the page's own source under its title, description, date and address.
+// No frontmatter: tools that look for content would take a copy for a second source. The
+// address is the page's, so a reader of the copy quotes the page.
+const plain = (text) => text.replace(/[\\`*_[\]<]/g, '\\$&');
+const markdown = (blocks) => `${[...blocks.filter(Boolean), COPY_MARK].join('\n\n')}\n`;
+
+const pageMarkdown = (page, config) => markdown([
+  `# ${plain(page.title)}`,
+  plain(page.description),
+  `${page.modified} · ${config.origin}/${BLOG}/${page.slug}/`,
+  page.body.trim(),
+  ...page.cta.map((c) => `[${plain(c.text)}](${c.url})`),
+]);
+
+const indexMarkdown = (listed, config) => markdown([
+  `# ${plain(config.blogTitle)}`,
+  plain(config.blogDescription),
+  listed.map((p) => `- [${plain(p.title)}](${config.origin}/${BLOG}/${p.slug}/) (${p.modified}): ${plain(p.description)}`).join('\n'),
+]);
 
 function sitemapXml(listed, config) {
   const lastmod = listed.reduce((max, p) => (p.modified > max ? p.modified : max), '');
@@ -1001,31 +1033,45 @@ export async function buildBlog({ root, check = false }) {
 
   const prefix = config.publicDir === '.' ? '' : `${config.publicDir}/`;
   const outputs = new Map();
-  for (const page of pages) outputs.set(`${prefix}${BLOG}/${page.slug}/index.html`, pageHtml(page, config));
+  for (const page of pages) {
+    outputs.set(`${prefix}${BLOG}/${page.slug}/index.html`, pageHtml(page, config));
+    // A page kept out of search gets no second address that search could find.
+    if (!page.noindex) outputs.set(`${prefix}${BLOG}/${page.slug}/index.md`, pageMarkdown(page, config));
+  }
   outputs.set(`${prefix}${BLOG}/index.html`, indexHtml(listed, config));
+  outputs.set(`${prefix}${BLOG}/index.md`, indexMarkdown(listed, config));
   outputs.set(`${prefix}${BLOG}/sitemap.xml`, sitemapXml(listed, config));
 
-  // Pages written by this builder whose source is gone.
+  // Files written by this builder that it would not write now: the source is gone or hidden.
   const blogDir = path.join(config.publicAbs, BLOG);
   const stale = [];
   for (const entry of await readdir(blogDir, { withFileTypes: true }).catch(() => [])) {
     if (!entry.isDirectory()) continue;
-    const rel = `${prefix}${BLOG}/${entry.name}/index.html`;
-    if (outputs.has(rel)) continue;
-    const text = await readIfFile(path.join(root, rel));
-    if (text !== null && text.includes(`<meta name="generator" content="${GENERATOR}">`)) stale.push(rel);
+    for (const [name, ours] of Object.entries(OURS)) {
+      const rel = `${prefix}${BLOG}/${entry.name}/${name}`;
+      if (outputs.has(rel)) continue;
+      const text = await readIfFile(path.join(root, rel));
+      if (text !== null && ours(text)) stale.push(rel);
+    }
   }
   // No source at all while built pages exist: a moved or emptied content folder,
   // never a reason to delete the blog.
   if (!files.length && stale.length) {
-    throw blogError('BLOG_NO_CONTENT', `content/${BLOG} has no page source, but ${prefix}${BLOG}/ holds ${stale.length} built page(s); nothing was deleted. Restore the Markdown, or delete the pages by hand if the blog is meant to go.`);
+    const count = new Set(stale.map((rel) => path.posix.dirname(rel))).size;
+    throw blogError('BLOG_NO_CONTENT', `content/${BLOG} has no page source, but ${prefix}${BLOG}/ holds ${count} built page(s); nothing was deleted. Restore the Markdown, or delete the pages by hand if the blog is meant to go.`);
   }
 
   await assertNoSymlinks(root, [...outputs.keys(), ...stale]);
 
   const changed = [];
   for (const [rel, text] of [...outputs].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if ((await readIfFile(path.join(root, rel))) !== text) changed.push(rel);
+    const old = await readIfFile(path.join(root, rel));
+    if (old === text) continue;
+    // An owner may have written Markdown for agents by hand before the blog came.
+    if (old !== null && rel.endsWith('.md') && !OURS['index.md'](old)) {
+      throw blogError('BLOG_NOT_OURS', `${rel} is there already and this build did not write it; nothing was changed. Move or delete that file, or ask its owner.`);
+    }
+    changed.push(rel);
   }
 
   const notes = [];

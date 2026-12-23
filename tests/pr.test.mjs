@@ -737,6 +737,113 @@ test('the nextjs-app scaffold takes the blog folder under one [segment] or (grou
   assert.equal(err.message.includes('app/[locale]/blog/page.tsx (outside'), false, err.message);
 });
 
+const PROXY_FILES = ['proxy.ts', 'src/proxy.ts', 'middleware.ts', 'src/middleware.ts'];
+
+test('AC-17: the nextjs-app scaffold may add its proxy, as proxy.ts or middleware.ts at the root or in src/, to an app that has none', async (t) => {
+  for (const rel of PROXY_FILES) {
+    const ctx = await prepared(t, { config: { scaffold: 'nextjs-app' } });
+    await put(ctx.wt(PAGE), rel, 'export default function proxy() {}\n');
+    const err = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+    assert.ok(err.message.includes(`${rel} (outside the allowlist)`), err.message);
+    const out = await succeeded(run(ctx, openParams({ scaffold: 'nextjs-app' })));
+    assert.equal(out.pr, PR_URL);
+    assert.deepEqual(await pushedPaths(ctx), [PAGE_FILE, rel].sort());
+  }
+});
+
+test('AC-17: an app that has a proxy or middleware keeps it: the scaffold may not edit it, delete it, or add a second one beside it, whatever its name', async (t) => {
+  const mine = 'export default function guard() { /* sign-in */ }\n';
+  for (const [own, added] of [['proxy.ts', 'src/proxy.ts'], ['src/middleware.ts', 'proxy.ts'], ['middleware.js', 'middleware.ts'], ['src/proxy.mjs', 'src/proxy.ts']]) {
+    const ctx = await prepared(t, { config: { scaffold: 'nextjs-app' }, seedFiles: (dir) => put(dir, own, mine) });
+    const wt = ctx.wt(PAGE);
+    const params = openParams({ scaffold: 'nextjs-app' });
+
+    await put(wt, own, `${mine}// and the blog\n`);
+    const edited = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(edited.message.includes(`${own} (`), edited.message);
+
+    await rm(path.join(wt, own));
+    const deleted = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(deleted.message.includes(`${own} (`), deleted.message);
+
+    // Swapping it for the scaffold's is no way around: the old one is still a deletion.
+    await put(wt, added, 'export default function proxy() {}\n');
+    const swapped = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(swapped.message.includes(`${own} (`), swapped.message);
+
+    await put(wt, own, mine);
+    const second = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(second.message.includes(`${added} (the app already has ${own}`), second.message);
+    assert.ok(!second.message.includes(`${own} (outside`), second.message);
+
+    await rm(path.join(wt, added));
+    assert.equal((await succeeded(run(ctx, params))).pr, PR_URL);
+  }
+});
+
+test('AC-17: a proxy named by the app\'s own pageExtensions counts, a test or a type file beside it does not', async (t) => {
+  const params = openParams({ scaffold: 'nextjs-app' });
+  for (const [pkg, own] of [['', 'middleware.page.ts'], ['', 'src/proxy.route.js'], ['apps/web/', 'apps/web/src/middleware.page.tsx']]) {
+    const config = { scaffold: 'nextjs-app', ...(pkg && { scaffold_package_dir: 'apps/web' }) };
+    const ctx = await prepared(t, { config, seedFiles: (dir) => put(dir, own, 'export default function guard() {}\n') });
+    await put(ctx.wt(PAGE), `${pkg}proxy.ts`, 'export default function proxy() {}\n');
+    const err = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(err.message.includes(`${pkg}proxy.ts (the app already has ${own}`), err.message);
+  }
+  const ctx = await prepared(t, {
+    config: { scaffold: 'nextjs-app' },
+    seedFiles: async (dir) => {
+      for (const rel of ['proxy.test.ts', 'src/middleware.spec.js', 'middleware.d.ts', 'src/proxy/index.ts', 'lib/proxy.ts', 'proxy.config.json', 'proxy.config.js', 'src/middleware.conf.mjs']) await put(dir, rel, 'export {};\n');
+    },
+  });
+  await put(ctx.wt(PAGE), 'proxy.ts', 'export default function proxy() {}\n');
+  assert.equal((await succeeded(run(ctx, params))).pr, PR_URL);
+});
+
+test('AC-17: a proxy the owner merges while the scaffold PR is made or open counts too: the check reads the default branch, not only the page branch', async (t) => {
+  const mine = 'export default function guard() { /* sign-in */ }\n';
+  const params = openParams({ scaffold: 'nextjs-app' });
+  for (const theirs of ['middleware.ts', 'src/proxy.js', 'proxy.ts']) {
+    const ctx = await prepared(t, { config: { scaffold: 'nextjs-app' } });
+    await put(ctx.wt(PAGE), 'proxy.ts', 'export default function proxy() {}\n');
+    await pushAsSomeoneElse(ctx, 'main', { [theirs]: mine });
+    const err = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+    assert.ok(err.message.includes(`proxy.ts (the app already has ${theirs}`), err.message);
+    await rm(path.join(ctx.wt(PAGE), 'proxy.ts'));
+    assert.equal((await succeeded(run(ctx, params))).pr, PR_URL);
+  }
+
+  // The PR is open with its proxy when the owner's lands: the next push stops, though it does not touch the proxy.
+  const ctx = await prepared(t, { config: { scaffold: 'nextjs-app' } });
+  const wt = ctx.wt(PAGE);
+  await put(wt, 'proxy.ts', 'export default function proxy() {}\n');
+  await succeeded(run(ctx, params));
+  await pushAsSomeoneElse(ctx, 'main', { 'middleware.ts': mine });
+  await put(wt, PAGE_FILE, `${PAGE_DOC}\nRevised.\n`);
+  const err = await assertRefused(ctx, params, 'PR_PATH_REFUSED');
+  assert.ok(err.message.includes('proxy.ts (the app already has middleware.ts'), err.message);
+  assert.doesNotMatch(err.message, /git restore/, 'git restore brings the pushed proxy back, so it is no way out');
+  // A revision of the page alone, opened without the scaffold, would still merge that proxy.
+  const plain = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+  assert.ok(plain.message.includes('proxy.ts (the app already has middleware.ts'), plain.message);
+  await rm(path.join(wt, 'proxy.ts'));
+  await succeeded(run(ctx, params));
+  assert.deepEqual(await pushedPaths(ctx), [PAGE_FILE, 'middleware.ts'].sort());
+});
+
+test('AC-17: a second proxy that a commit hook adds is caught on the commit, after the staged check passed', async (t) => {
+  const ctx = await prepared(t, { config: { scaffold: 'nextjs-app' } });
+  await put(ctx.wt(PAGE), 'proxy.ts', 'export default function proxy() {}\n');
+  const hook = path.join(ctx.noHooks, 'pre-commit');
+  await writeFile(hook, '#!/bin/sh\nmkdir -p src\necho "export default 1" > src/middleware.ts\ngit add src/middleware.ts\n');
+  await chmod(hook, 0o755);
+  const before = await ctx.refs();
+  const err = await codeOf(() => run(ctx, openParams({ scaffold: 'nextjs-app' })));
+  assert.equal(err.code, 'PR_PATH_REFUSED', `${err.code}: ${err.message}`);
+  assert.ok(err.message.includes('proxy.ts (the app already has src/middleware.ts'), err.message);
+  assert.deepEqual(await ctx.refs(), before, 'origin changed');
+});
+
 test('an unknown --scaffold value is refused', async (t) => {
   const ctx = await prepared(t);
   await put(ctx.wt(PAGE), 'app/blog/page.tsx', 'export default 1\n');
@@ -799,9 +906,12 @@ test('the static-html scaffold adds content/blog, seo/, the served blog folder, 
     'seo/blog.config.json',
     'content/blog/first-post.md',
     'public/blog/index.html',
+    'public/blog/index.md',
     'public/blog/sitemap.xml',
     'public/blog/first-post/index.html',
+    'public/blog/first-post/index.md',
     `public/blog/${PAGE}/index.html`,
+    `public/blog/${PAGE}/index.md`,
     'public/robots.txt',
     'public/sitemap.xml',
   ];
@@ -936,7 +1046,7 @@ test('in static-html mode a symlink is still refused, inside the blog folder or 
 test('after the scaffold (scaffold_public_dir kept, scaffold off) a page PR carries its generated blog files and nothing else of the scaffold', async (t) => {
   const ctx = await afterScaffold(t);
   const wt = ctx.wt(PAGE);
-  const generated = ['public/blog/index.html', 'public/blog/sitemap.xml', `public/blog/${PAGE}/index.html`];
+  const generated = ['public/blog/index.html', 'public/blog/index.md', 'public/blog/sitemap.xml', `public/blog/${PAGE}/index.html`, `public/blog/${PAGE}/index.md`];
   const scaffoldOnly = ['seo/build-blog.mjs', 'public/robots.txt', 'public/sitemap.xml'];
   await writeFile(path.join(wt, 'seo/build-blog.mjs'), `${await readFile(BUILDER, 'utf8')}// x\n`);
   await put(wt, 'public/robots.txt', ROBOTS);
@@ -1046,12 +1156,93 @@ test('a page whose Markdown is deleted keeps no generated HTML: a stale page is 
   // The build removed first-post's page; put it back by hand.
   await put(wt, 'public/blog/first-post/index.html', await g(ctx.repo, 'show', `origin/${ctx.defaultBranch}:public/blog/first-post/index.html`) + '\n');
   const err = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
-  assert.ok(err.message.includes('public/blog/first-post/index.html (stale: its Markdown is gone and the build removes it)'), err.message);
+  assert.ok(err.message.includes('public/blog/first-post/index.html (stale: the build no longer writes it and removes it)'), err.message);
 
   await buildIn(wt);
   assert.equal((await run(ctx, openParams())).pr, PR_URL);
   const pushed = await pushedPaths(ctx);
   assert.ok(pushed.includes('public/blog/first-post/index.html') && pushed.includes('content/blog/first-post.md'), pushed.join(' '));
+});
+
+test('AC-16: a blog from before the copies gets them, and the new builder, in the next page\'s PR opened with the scaffold', async (t) => {
+  const older = async (dir) => {
+    await staticSite(dir, { page: false });
+    await rm(path.join(dir, 'public/blog/index.md'));
+    await rm(path.join(dir, 'public/blog/first-post/index.md'));
+    await put(dir, 'seo/build-blog.mjs', `${await readFile(BUILDER, 'utf8')}// an older version\n`);
+  };
+  const ctx = await afterScaffold(t, { seedFiles: older, config: STATIC_CONFIG });
+  await assertRefused(ctx, openParams(), 'PR_BUILDER_DIFFERS');
+  await put(ctx.wt(PAGE), 'seo/build-blog.mjs', await readFile(BUILDER));
+  assert.equal((await succeeded(run(ctx, openParams({ scaffold: 'static-html' })))).pr, PR_URL);
+  assert.deepEqual(await pushedPaths(ctx), [
+    PAGE_FILE, 'seo/build-blog.mjs', 'public/blog/index.html', 'public/blog/index.md', 'public/blog/sitemap.xml',
+    'public/blog/first-post/index.md', `public/blog/${PAGE}/index.html`, `public/blog/${PAGE}/index.md`,
+  ].sort());
+});
+
+test('AC-16: a Markdown file of the owner\'s at a copy\'s address is not replaced by a page PR', async (t) => {
+  const theirs = 'public/blog/index.md';
+  const ctx = await afterScaffold(t);
+  const wt = ctx.wt(PAGE);
+  const built = await readFile(path.join(wt, theirs), 'utf8');
+  await pushAsSomeoneElse(ctx, 'main', { [theirs]: '# Written by the owner\n' });
+  const err = await codeOf(() => run(ctx, openParams()));
+  assert.equal(err.code, 'PR_PATH_REFUSED', `${err.code}: ${err.message}`);
+  assert.ok(err.message.includes(`${theirs} (the site's own file`), err.message);
+  assert.ok(built.endsWith('<!-- seo-machine build-blog -->\n'));
+  assert.equal(await g(ctx.origin, 'cat-file', '-p', `refs/heads/main:${theirs}`), '# Written by the owner');
+
+  // The same between two opens, for a copy of a page this PR does not touch.
+  const later = 'public/blog/first-post/index.md';
+  const open = await afterScaffold(t);
+  await succeeded(run(open, openParams()));
+  await pushAsSomeoneElse(open, 'main', { [later]: '# Written by the owner\n' });
+  await put(open.wt(PAGE), PAGE_FILE, STATIC_PAGE_DOC.replace('The second post.', 'The second post, revised.'));
+  await buildIn(open.wt(PAGE));
+  const again = await codeOf(() => run(open, openParams()));
+  assert.equal(again.code, 'PR_PATH_REFUSED', `${again.code}: ${again.message}`);
+  assert.ok(again.message.includes(`${later} (the site's own file`), again.message);
+});
+
+test('AC-16: the Markdown copies follow the rules of the pages: an edited, missing or stale one is refused, the build\'s own pass, and one the build did not write cannot be deleted', async (t) => {
+  const mine = 'public/blog/hand-made/index.md';
+  const ctx = await afterScaffold(t, {
+    seedFiles: async (dir) => {
+      await staticSite(dir, { page: false });
+      await put(dir, mine, '# Made by hand\n');
+    },
+  });
+  const wt = ctx.wt(PAGE);
+  const copy = `public/blog/${PAGE}/index.md`;
+  const real = await readFile(path.join(wt, copy), 'utf8');
+  const firstCopy = await readFile(path.join(wt, 'public/blog/first-post/index.md'), 'utf8');
+
+  await put(wt, copy, real.replace('The second post.', 'The second post. Buy pills.'));
+  const edited = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+  assert.ok(edited.message.includes(`${copy} (not what seo/build-blog.mjs writes`), edited.message);
+
+  await rm(path.join(wt, copy));
+  const missing = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+  assert.ok(missing.message.includes(`${copy} (out of date: the build writes it`), missing.message);
+  await put(wt, copy, real);
+
+  await rm(path.join(wt, 'public/blog/hand-made'), { recursive: true });
+  const deleted = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+  assert.ok(deleted.message.includes(`${mine} (deleted; not a page the build wrote)`), deleted.message);
+  await put(wt, mine, '# Made by hand\n');
+
+  // The source of a merged page goes: its copy left behind is stale, and the build's removal passes.
+  await rm(path.join(wt, 'content/blog/first-post.md'));
+  await buildIn(wt);
+  await put(wt, 'public/blog/first-post/index.md', firstCopy);
+  const stale = await assertRefused(ctx, openParams(), 'PR_PATH_REFUSED');
+  assert.ok(stale.message.includes('public/blog/first-post/index.md (stale: the build no longer writes it and removes it)'), stale.message);
+  await buildIn(wt);
+  assert.equal((await run(ctx, openParams())).pr, PR_URL);
+  const pushed = await pushedPaths(ctx);
+  for (const rel of [copy, 'public/blog/index.md', 'public/blog/first-post/index.md']) assert.ok(pushed.includes(rel), `${rel} not in ${pushed.join(' ')}`);
+  assert.ok(!pushed.includes(mine));
 });
 
 test('staged sources that do not build stop open with PR_BUILD_FAILED and the builder\'s reason; a config whose public_dir is not scaffold_public_dir too', async (t) => {
@@ -3059,6 +3250,23 @@ test('with scaffold_package_dir the root copies of the scaffold files and other 
   const err = await assertRefused(ctx, monoParams({ scaffold: 'nextjs-app' }), 'PR_PATH_REFUSED');
   for (const rel of [...refused, 'package.json']) assert.ok(err.message.includes(rel), `${rel} not named in: ${err.message}`);
   assert.equal(err.message.includes('apps/web/app/blog/page.tsx'), false, err.message);
+});
+
+test('AC-17: in a monorepo the scaffold\'s proxy goes into the app\'s folder; the root and other apps are refused, and another app\'s proxy does not stand in the way', async (t) => {
+  const ctx = await setup(t, {
+    surfaces: [MONO_SURFACE], config: { scaffold: 'nextjs-app', scaffold_package_dir: 'apps/web' },
+    seedFiles: (dir) => put(dir, 'apps/other/proxy.ts', 'export default function other() {}\n'),
+  });
+  await run(ctx, { action: 'start', page: PAGE });
+  await put(ctx.wt(PAGE), MONO_FILE, MONO_DOC);
+  await ctx.body(PAGE);
+  const refused = ['proxy.ts', 'src/middleware.ts', 'apps/admin/proxy.ts'];
+  for (const rel of ['apps/web/proxy.ts', ...refused]) await put(ctx.wt(PAGE), rel, 'export default function proxy() {}\n');
+  const err = await assertRefused(ctx, monoParams({ scaffold: 'nextjs-app' }), 'PR_PATH_REFUSED');
+  for (const rel of refused) assert.ok(err.message.includes(`${rel} (outside the allowlist)`), `${rel} not refused in: ${err.message}`);
+  assert.ok(!err.message.includes('apps/web/proxy.ts'), err.message);
+  for (const rel of refused) await rm(path.join(ctx.wt(PAGE), rel));
+  assert.equal((await succeeded(run(ctx, monoParams({ scaffold: 'nextjs-app' })))).pr, PR_URL);
 });
 
 test('without scaffold_package_dir the same monorepo scaffold paths are refused', async (t) => {

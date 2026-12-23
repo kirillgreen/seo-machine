@@ -125,7 +125,7 @@ test('a repo serving public/: copy the scaffold, write a page, build; the page, 
   const first = await runNode([path.join(repo, 'seo', 'build-blog.mjs')], os.tmpdir());
   assert.equal(first.code, 0, first.stderr);
   assert.doesNotMatch(first.stdout, /note:/, 'robots.txt names the blog sitemap');
-  assert.deepEqual(await listFiles(path.join(repo, 'public')), ['blog/index.html', `blog/${SLUG}/index.html`, 'blog/sitemap.xml', 'index.html', 'robots.txt']);
+  assert.deepEqual(await listFiles(path.join(repo, 'public')), ['blog/index.html', 'blog/index.md', `blog/${SLUG}/index.html`, `blog/${SLUG}/index.md`, 'blog/sitemap.xml', 'index.html', 'robots.txt']);
 
   const html = await readFile(path.join(repo, 'public', 'blog', SLUG, 'index.html'), 'utf8');
   assert.match(html, new RegExp(`<title>${TITLE} · Acme</title>`));

@@ -68,6 +68,8 @@ Say it that way to the owner. Never promise traffic, citations or rankings from 
 | 10 | only when the owner asks for it |
 | 2, 4, 5, 6, 8 | routes, build or server configuration: outside a basic PR. Give the owner `reports/<date>-agents.md` |
 
+A blog from the skill's current scaffold has its Markdown copies: checks 5 and 7 pass on its pages, and on Next.js 6 and 8 too, unless the app has a proxy of its own or is a static export (`references/surfaces/nextjs-app.md`). On a static host 6 and 8 cannot pass, and a `noindex` page there has no copy (`references/surfaces/static-html.md`). When 5 and 7 fail on the skill's own blog, it was built before the copies: both files say how to add them with the next page.
+
 On Shopify, Tilda, Webflow, Framer and Wix the SEO fields fix none of these. Name the first failed check and leave it to the platform or the theme's developer.
 
 The prompts are for a session with the owner in it. They hold only our words, numbers and the site's addresses. A scheduled run never acts on them: it names the score in its report and stops there.

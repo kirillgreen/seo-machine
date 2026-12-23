@@ -345,7 +345,7 @@ test('the index lists pages newest first; drafts are skipped; a noindex page is 
 test('a second run is byte-identical and writes nothing; --check passes in sync and fails when a source changed', async (t) => {
   const root = await tempRepo(t, { pages: { alpha: ALPHA, beta: BETA } });
   const first = await build(root);
-  assert.deepEqual(first.written, ['public/blog/alpha/index.html', 'public/blog/beta/index.html', 'public/blog/index.html', 'public/blog/sitemap.xml']);
+  assert.deepEqual(first.written, ['public/blog/alpha/index.html', 'public/blog/alpha/index.md', 'public/blog/beta/index.html', 'public/blog/beta/index.md', 'public/blog/index.html', 'public/blog/index.md', 'public/blog/sitemap.xml']);
   const files = await listFiles(path.join(root, 'public'));
   const before = Object.fromEntries(await Promise.all(files.map(async (f) => [f, await read(root, `public/${f}`)])));
   const mtimes = Object.fromEntries(await Promise.all(files.map(async (f) => [f, (await stat(path.join(root, 'public', f))).mtimeMs])));
@@ -361,7 +361,7 @@ test('a second run is byte-identical and writes nothing; --check passes in sync 
   assert.deepEqual((await build(root, { check: true })).stale, []);
   await writeFile(path.join(root, 'content/blog/alpha.md'), ALPHA.replace('All about alpha.', 'All about alpha, revised.'));
   const check = await build(root, { check: true });
-  assert.deepEqual(check.stale, ['public/blog/alpha/index.html', 'public/blog/index.html']);
+  assert.deepEqual(check.stale, ['public/blog/alpha/index.html', 'public/blog/alpha/index.md', 'public/blog/index.html', 'public/blog/index.md']);
   assert.equal(await read(root, 'public/blog/alpha/index.html'), before['blog/alpha/index.html'], '--check writes nothing');
 });
 
@@ -370,7 +370,7 @@ test('a page whose source is gone is removed; a folder under blog/ the builder d
   await build(root);
   await rm(path.join(root, 'content/blog/beta.md'));
   const result = await build(root);
-  assert.deepEqual(result.removed, ['public/blog/beta/index.html']);
+  assert.deepEqual(result.removed, ['public/blog/beta/index.html', 'public/blog/beta/index.md']);
   assert.equal(await stat(path.join(root, 'public/blog/beta')).catch(() => null), null);
   assert.equal(await read(root, 'public/blog/hand-made/index.html'), '<p>mine</p>\n');
   assert.doesNotMatch(await read(root, 'public/blog/index.html'), /beta/);
@@ -709,11 +709,12 @@ test('fonts: other hosts, url( or quote injection, odd family names and bad weig
 const sha256 = async (root, rel) => (await import('node:crypto')).createHash('sha256').update(await readFile(path.join(root, rel))).digest('hex');
 const styleOf = async (root) => (await read(root, 'public/blog/alpha/index.html')).match(/<style>([\s\S]*?)<\/style>/)[1];
 
+// The hashes moved once since: the head names the Markdown copy, one line after the canonical.
 test('without theme the output is byte-identical to the builder before themes existed (pinned hashes; change them only on purpose)', async (t) => {
   const root = await tempRepo(t, { pages: { alpha: ALPHA } });
   await build(root);
-  assert.equal(await sha256(root, 'public/blog/alpha/index.html'), 'c7d156b59f96f5bf963dd46d4ca246278dc257c5f75a2b2632c303af3b0f0d1b');
-  assert.equal(await sha256(root, 'public/blog/index.html'), '578b6614c68de8eb0c4c7df991b12b9a6bc222ceb7b8a796cb5deaefc2b6d0fd');
+  assert.equal(await sha256(root, 'public/blog/alpha/index.html'), 'f4867d592c91e74c50046fd492c96cfbf646eac646807d7af4fc6441d87c4eaf');
+  assert.equal(await sha256(root, 'public/blog/index.html'), 'c3f38e2b40f00eb22c37c69e726a0a527daa11a589af7bfd8a2696daa4eca417');
 });
 
 test('theme: hex colours feed the light tokens and the dark block; a light key alone keeps the default dark value; missing keys keep the defaults', async (t) => {

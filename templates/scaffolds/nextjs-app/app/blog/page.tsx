@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { BLOG_PATH, SITE_URL, getPosts } from "./_lib/posts";
+import { BLOG_DESCRIPTION, BLOG_PATH, BLOG_TITLE, SITE_URL, getPosts } from "./_lib/posts";
+
+const url = `${SITE_URL}${BLOG_PATH}`;
 
 export const metadata: Metadata = {
-  title: "__BLOG_TITLE__",
-  description: "__BLOG_DESCRIPTION__",
-  alternates: { canonical: `${SITE_URL}${BLOG_PATH}` },
+  title: BLOG_TITLE,
+  description: BLOG_DESCRIPTION,
+  alternates: { canonical: url, types: { "text/markdown": `${url}.md` } },
 };
 
 export default async function BlogIndex() {
   const posts = await getPosts();
   return (
     <>
-      <h1>__BLOG_TITLE__</h1>
+      <h1>{BLOG_TITLE}</h1>
       <ul className="blog-list">
         {posts.map((post) => (
           <li key={post.slug}>
