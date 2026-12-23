@@ -21,6 +21,12 @@ You give the agent your site's address and the repo folder. It goes through thre
 
 Basic optimization replaces steps 2 and 3: one PR of search fixes, a Search Console connection, sitemap and URL submission to search engines after the merge, and a draft store listing if people find the product through an app store.
 
+## Can AI agents read your site
+
+The site audit also checks how ChatGPT, Claude and coding agents read your pages. Ten checks in order of importance: whether robots.txt lets their bots in, whether the text is in the HTML before JavaScript runs, whether the page fits what an agent reads at once, whether it has a Markdown version, and so on. You get a score per page and a ready prompt for each problem, which ends with the command that proves the fix. After a deploy, `--agents-only` checks the same pages again and says what changed.
+
+The checks follow the free [Agent Visibility Check](https://evilmartians.com/chronicles/agent-visibility-check-a-free-10-point-scan-showing-how-chatgpt-and-claude-code-read-your-site) by Evil Martians and run on your machine: no page address leaves it unless you ask for a comparison with their service. A good score means agents can read the page. It promises no visits.
+
 ## Installation
 
 You need Node.js 20 or newer, git and the [GitHub CLI](https://cli.github.com) (`gh`), which the agent uses to open PRs.

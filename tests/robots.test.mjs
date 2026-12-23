@@ -5,6 +5,7 @@
 // Literal robots.txt fixtures only (one mirrors cards.example.com) — no network, no filesystem, no clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { robotsVerdict, crawlerMatrix, CRAWLERS } from '../scripts/lib/robots.mjs';
 
 // ─── Fixtures ───
@@ -241,6 +242,42 @@ test('rules before any User-agent and unknown directives are ignored', () => {
   assert.equal(robotsVerdict(txt, 'Googlebot', '/blog'), 'allow');
   assert.equal(robotsVerdict(txt, 'Googlebot', '/admin/a'), 'disallow');
   assert.equal(robotsVerdict(txt, 'Googlebot', '/tmp/a'), 'disallow');
+});
+
+// ─── rules a hostile site writes ───
+
+test('a rule with many wildcards is judged at once: the time does not grow with the number of stars', () => {
+  // One star more made the old regex about ten times slower: with these it never returned,
+  // so the runs that would hang live in a child process with a deadline.
+  const script = `
+    import { robotsVerdict } from ${JSON.stringify(new URL('../scripts/lib/robots.mjs', import.meta.url).href)};
+    const path = '/' + 'a'.repeat(2000);
+    const verdict = (rule) => robotsVerdict('User-agent: *\\nDisallow: ' + rule, 'Googlebot', path);
+    console.log([verdict('/' + '*a'.repeat(40) + '*b'), verdict('/' + '*a'.repeat(40) + '$'), verdict('/' + '*'.repeat(5000) + 'b$')].join());`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(child.error, undefined, 'judging the rules took over 5 seconds');
+  assert.equal(child.stdout.trim(), 'allow,disallow,allow', child.stderr);
+});
+
+test('a rule half a megabyte long is judged, not thrown on', () => {
+  const long = `/${'a'.repeat(500000)}`;
+  assert.equal(robotsVerdict(`User-agent: *\nDisallow: ${long}`, 'Googlebot', '/blog'), 'allow');
+  assert.equal(robotsVerdict(`User-agent: *\nDisallow: ${long}`, 'Googlebot', long), 'disallow');
+});
+
+test('wildcards and the end anchor: what matches and what does not', () => {
+  const cases = [
+    ['/*', '/', true], ['/*$', '/any', true], ['/$', '/', true], ['/$', '/a', false],
+    ['/a*b', '/ab', true], ['/a*b', '/axxb/c', true], ['/a*b$', '/axxb/c', false], ['/a*b$', '/abxb', true],
+    ['/*.pdf$', '/x.pdf', true], ['/*.pdf$', '/x.pdf?y', false], ['/*.pdf', '/x.pdf?y', true],
+    // The end needs its own characters: one `ab` cannot serve as both parts.
+    ['/*ab*ab$', '/ab', false], ['/*ab*ab$', '/abab', true], ['/ab*b$', '/ab', false],
+    ['*/x', '/a/x', true], ['/a**b', '/a1b', true], ['/a$b', '/a$b', true], ['/a$b', '/a', false],
+    ['/a.b', '/axb', false], ['/a+(b)[c]', '/a+(b)[c]/d', true],
+  ];
+  for (const [rule, path, matches] of cases) {
+    assert.equal(robotsVerdict(`User-agent: *\nDisallow: ${rule}`, 'Googlebot', path), matches ? 'disallow' : 'allow', `${rule} on ${path}`);
+  }
 });
 
 // ─── bad path ───

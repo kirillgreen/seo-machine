@@ -28,6 +28,8 @@ import { pathMatches } from './audit.mjs';
  * @property {number} [max_redirects]   default FETCH_MAX_REDIRECTS, refused above the hard max
  * @property {string} [pin_origin]      optional: a redirect to any other origin is not requested; it is
  *   refused POLICY at '/redirect/origin' with the target URL as the detail
+ * @property {string} [accept]          optional: replaces the default Accept header on every hop
+ * @property {string[]} [capture_headers]  optional: names of the final hop's headers to return in `headers`
  */
 
 /** @typedef {{ url: string, status: number, location: string | null }} FetchHop */
@@ -37,7 +39,7 @@ import { pathMatches } from './audit.mjs';
  * @typedef {{ outcome: 'ok', requested_url: string, final_url: string, status: number,
  *     content_type: string | null, x_robots_tag: string | null,
  *     body: string, body_bytes: number, body_truncated: boolean,
- *     redirect_chain: FetchHop[] }
+ *     redirect_chain: FetchHop[], headers?: Record<string, string | null> }
  *   | { outcome: 'refused', code: FetchRefusalCode, path: string, detail: string | null,
  *     requested_url: string, redirect_chain: FetchHop[] }} FetchResult
  */
@@ -374,6 +376,16 @@ function validatePolicy(policy) {
   if (!override(policy.timeout_ms, FETCH_TIMEOUT_MAX_MS)) return { code: 'FORMAT', path: '/policy/timeout_ms' };
   if (!override(policy.max_body_bytes, FETCH_BODY_HARD_MAX_BYTES)) return { code: 'FORMAT', path: '/policy/max_body_bytes' };
   if (!override(policy.max_redirects, FETCH_REDIRECT_HARD_MAX)) return { code: 'FORMAT', path: '/policy/max_redirects' };
+  // A line break in a header value would let the caller's string add headers.
+  if (policy.accept !== undefined
+    && (typeof policy.accept !== 'string' || policy.accept.trim() === '' || /[\r\n]/.test(policy.accept))) {
+    return { code: 'FORMAT', path: '/policy/accept' };
+  }
+  if (policy.capture_headers !== undefined
+    && (!Array.isArray(policy.capture_headers)
+      || !policy.capture_headers.every(name => typeof name === 'string' && /^[A-Za-z0-9-]+$/.test(name)))) {
+    return { code: 'FORMAT', path: '/policy/capture_headers' };
+  }
   return null;
 }
 
@@ -427,7 +439,7 @@ export async function fetchBounded(url, policy, seams = {}) {
           transport(current, {
             method: 'GET',
             signal: controller.signal,
-            headers: { 'User-Agent': USER_AGENT, Accept: ACCEPT, 'Accept-Encoding': 'identity' },
+            headers: { 'User-Agent': USER_AGENT, Accept: policy.accept ?? ACCEPT, 'Accept-Encoding': 'identity' },
           }),
           aborted,
         ]);
@@ -476,10 +488,17 @@ export async function fetchBounded(url, policy, seams = {}) {
       const typeRead = readHeader(response.headers, 'content-type');
       const robotsRead = readHeader(response.headers, 'x-robots-tag');
       if (!typeRead.ok || !robotsRead.ok) return refused('IO', '/transport', 'the response headers are unreadable');
+      const captured = {};
+      for (const name of policy.capture_headers ?? []) {
+        const read = readHeader(response.headers, name);
+        if (!read.ok) return refused('IO', '/transport', 'the response headers are unreadable');
+        captured[name.toLowerCase()] = read.value;
+      }
       return {
         outcome: 'ok', requested_url: url, final_url: current, status: response.status,
         content_type: typeRead.value, x_robots_tag: robotsRead.value,
         body: body.text, body_bytes: body.bytes, body_truncated: body.truncated, redirect_chain: redirectChain,
+        ...(policy.capture_headers === undefined ? {} : { headers: captured }),
       };
     }
   } finally {

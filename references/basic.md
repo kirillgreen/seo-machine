@@ -45,13 +45,14 @@ One branch `seo-basic/fixes` in a worktree cut from `origin/<default branch>`, o
 | Open Graph | `og:title`, `og:description`, `og:image`, `og:url`, so a shared link has a card |
 | JSON-LD | `Organization` or `Person` on the home page; `SoftwareApplication` (with the store link) or `Product` where it fits; `WebSite` with the name. Only facts the site states: no invented ratings, prices or reviews |
 | `sitemap.xml` | every page that should be found, absolute URLs, named in robots.txt |
-| `robots.txt` | search crawlers and AI retrieval crawlers allowed (Googlebot, Bingbot, YandexBot, OAI-SearchBot, PerplexityBot, Claude-SearchBot); training crawlers are the owner's choice, ask; the `Sitemap:` line |
+| `robots.txt` | search crawlers and AI retrieval crawlers allowed (Googlebot, Bingbot, YandexBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User); Google-Extended (whether Gemini may use the pages) and training crawlers are the owner's choice, ask; the `Sitemap:` line |
 | Raw HTML | the text a reader needs is in the HTML before JavaScript runs. A client-only SPA whose pages are empty without JS gets one line in the PR body naming prerendering as the fix; never rebuild the app in a basic PR |
 | IndexNow key file | `<key>.txt` at the site root (`references/connect.md`), unless the product already pings after deploys |
 
 Rules for this PR:
 - Change markup, metadata, `sitemap.xml`, `robots.txt` and the IndexNow key file only. Never the app's logic, routes, dependencies or build config. A fix that needs one of those becomes a line in the PR body for the owner.
 - `pr.mjs` serves content pages and refuses these paths, so this PR goes through the agent's ordinary git: a worktree at the workspace's `worktrees/_basic`, `git add` of the named files only, `gh pr create`. Never push to the default branch, never force-push, and never merge by hand: the merge goes through `publish.mjs --basic` or `pr.mjs merge --basic` after the owner's «ок».
+- From the report's «Как сайт читают ИИ-агенты» this PR takes checks 1 and 9 (robots.txt) after asking the owner, 3 (one `<main>`, one `<h1>`) when only markup changes, and 7 once the `.md` addresses answer 200. The rest needs routes or server configuration: name the first failed check to the owner and give them `reports/<date>-agents.md` (`references/agents.md`, «Who fixes what»).
 - Interactive sessions only. A scheduled run never edits product code; it reports what the audit found.
 - The body follows `templates/pr-body-basic.<ui_locale>.md`: each change with the page and the before/after text of titles and descriptions, so the owner reads the snippets, not the diff, and the three answers for this PR.
 - Texts follow `profile.md`: the voice sample, the red lines, the reader's words.

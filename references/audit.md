@@ -9,7 +9,10 @@ Answers whether search engines and AI assistants can read the site and its conte
 
 ```
 node <skill-dir>/scripts/audit.mjs --site <host> [--url <url>]... [--limit 25]
+     [--no-agents | --agents-only] [--compare]
 ```
+
+The run also checks how AI agents read up to four of these pages: ten checks, a score and fix prompts, described in `references/agents.md` with the three agent flags. They come after everything else and never change the status or the exit code.
 
 With no `--url`, it checks the home page and the surface pages in `pages.json`, up to the limit. The order makes a short sample show every surface in the language most readers see: the home page first, then the surface pages in the default locale of `inventory.json`, alternating between surfaces (one from each, then the next of each), then the remaining surface pages the same way. Without a default locale or surfaces in `inventory.json`, the surface pages go in `pages.json` order. On `"mode": "basic"`, or when `pages.json` has no surface page (a store, a landing, a site on a hosted platform), there is nothing to sample by surface: the run takes every `pages.json` row up to the limit, whatever its `surface` flag, as a store shows itself: the home page, collections or sections, products, other pages, blog posts. A file the sitemap lists, such as `/agents.md`, `/feed.xml` or an image, is skipped; a dot elsewhere, as in `/products/ball-1.5m`, is still a page. Rows that differ only by a trailing slash or by tracking parameters (`utm_*`, `variant`, `fbclid`, `gclid`) count as one page; any other query, such as `?p=12`, routes to a page of its own. Explicit `--url` targets keep the order given. The report says when it checked fewer than exist: «проверено 25 из 40 страниц».
 
@@ -19,7 +22,7 @@ Before trusting itself, the script audits a built-in broken page. If the engine 
 
 The report goes to `reports/<date>-audit.md`. A second run on the same date writes `reports/<date>-audit-2.md`, then `-3`, and so on, so a report is never overwritten. The first line of the output is the path of the file actually written; read that one.
 
-After the report, the run writes `audit.json`: `{ pages: { <url>: { date, blocked, error } } }`, keyed by the requested URL. `date` is the run date. `blocked` lists the page's failing hard checks, `redirect` included. `error` is the fetch error code, or `null`. Pages checked in this run replace their earlier entries; the rest are kept, so a single-page re-check does not erase them. `track` reads this file. If it cannot be written, the run fails with `AUDIT_STATE_WRITE`, and the report already exists.
+After the report, the run writes `audit.json`: `{ pages: { <url>: { date, blocked, error } } }`, keyed by the requested URL. `date` is the run date. `blocked` lists the page's failing hard checks, `redirect` included. `error` is the fetch error code, or `null`. Pages checked in this run replace their earlier entries; the rest are kept, so a single-page re-check does not erase them. The `agents` key holds the agent checks (`references/agents.md`), and any other key stays as it is. `track` reads this file. If it cannot be written, the run fails with `AUDIT_STATE_WRITE`, and the report already exists.
 
 Exit codes:
 - 0: report written, nothing blocks (checks that could not be made, alone, included);
@@ -74,13 +77,15 @@ A check the engine cannot decide is `unknown`, listed in the «Не провер
 
   The table reads «открыто» or «закрыто для <bot>» per kind and path. A search or retrieval bot that is blocked counts as blocking. A blocked training bot is the owner's choice, so report it without calling it an error.
 
-  If there is no robots.txt (a 4xx), everything is open, for the matrix and for every page. If robots.txt cannot be read (a 5xx or a refused fetch), the crawlers stay unchecked and the report says so. It is never shown as a pass.
+  If there is no robots.txt (a 4xx), everything is open, for the matrix and for every page. If robots.txt cannot be read (a 5xx or a refused fetch), the crawlers stay unchecked and the report says so. It is never shown as a pass. On a 5xx the report adds that crawlers may treat the whole site as closed until the file answers (not with `--no-agents`).
 - **Soft-404.** A made-up URL must answer 404 or 410. A 200, including a redirect that ends in a 200, means every typo URL is a thin duplicate page.
 - **Sitemaps.** The first 10 sitemaps named in robots.txt, at most 60 sitemap fetches per run, each URL fetched and listed once. A sitemap past the 60 reads «пропущено — лимит 60 карт». A sitemap may be up to 50 MB; a larger one reads «не проверено — больше 50 МБ». An index is listed with its child sitemaps, up to 50; a larger one reads «индекс · 50 из 120 карт». Each sitemap is listed as readable, with its URL count, or as unreadable. Rejected entries are summarised as a count per reason (off-origin, private address, malformed URL, a bad `lastmod`) with up to 10 example URLs and «+N». Sitemap problems are reported but do not block.
 
 A site check that could not be made (robots.txt unreadable, an inconclusive soft-404 probe, a sitemap over 50 MB) is never counted as fine. The head names it last: «… · сайт: 0 проблем · не проверено: robots.txt, soft-404». The need reads «не удалось проверить: robots.txt, soft-404 — повтори аудит позже». Tell the reader what was not checked and suggest running the audit again later.
 
 A page the fetcher could not load is shown as «ошибка — <CODE>» in the pages table, and the head adds «не загружено: N». The run counts as blocked (exit 3), but it does not add a fix: first find out why the page did not load.
+
+**AI agents.** Whether ChatGPT, Claude and coding agents can open a page, find its content and read all of it: `references/agents.md`. A failure there blocks nothing.
 
 ## Talk about it
 

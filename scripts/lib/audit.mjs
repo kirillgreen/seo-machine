@@ -77,7 +77,7 @@ const NOINDEX_TOKENS = /(^|[,\s])(noindex|none)([,\s]|$)/;
 // Attribute names are parsed structurally, not searched (F2): a value can
 // never be read as an attribute.
 
-function findMarker(text, marker, from) {
+export function findMarker(text, marker, from) {
   const m = marker.length;
   const n = text.length;
   outer: for (let i = from; i + m <= n; i += 1) {
@@ -102,14 +102,21 @@ function isWordChar(code) {
   return isNameChar(code) || code === 95;
 }
 
-function findTagEnd(text, from) {
+// The `>` that ends a tag, where a browser finds it: only a quote that starts a value can
+// hide a `>`, so a stray one, as in `<a href="x"">`, does not swallow the tags after it.
+export function findTagEnd(text, from) {
   let quote = 0;
+  let value = ''; // 'next' right after an equals sign, 'bare' inside a value with no quotes
   for (let i = from; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
-    if (quote === 0) {
-      if (code === 34 || code === 39) quote = code;
-      else if (code === 62) return i;
-    } else if (code === quote) quote = 0;
+    if (quote !== 0) {
+      if (code === quote) quote = 0;
+    } else if (code === 62) return i;
+    else if (ATTR_SPACE.has(code)) {
+      if (value === 'bare') value = '';
+    } else if (value === 'next') {
+      if (code === 34 || code === 39) { quote = code; value = ''; } else value = 'bare';
+    } else if (value === '' && code === 61) value = 'next';
   }
   return -1;
 }
@@ -176,7 +183,7 @@ const ATTR_SPACE = new Set([32, 9, 10, 13]);
 // Structural attribute parse: walk the tag after its name, consuming
 // `name = value` pairs and quoted values whole, so `data-x="href='…'"`
 // cannot shadow the real `href`.
-function attr(tag, name) {
+export function attr(tag, name) {
   const wanted = name.toLowerCase();
   let cursor = 1;
   while (cursor < tag.length && isNameChar(tag.charCodeAt(cursor))) cursor += 1;
@@ -351,7 +358,7 @@ const SNIPPET_WORDS = {
 };
 
 const ENTITIES = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
-const decodeEntities = (text) => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, name) => {
+export const decodeEntities = (text) => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, name) => {
   if (name[0] === '#') {
     const code = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
     return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;

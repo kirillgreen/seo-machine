@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parseLog, prOfLine, closesWrite, weeklyWrites } from '../scripts/run.mjs';
 import { packOfLine } from '../scripts/lib/paste.mjs';
+import { AGENT_BOTS, CHECK_IDS, MIN_TEXT, READ_LIMIT, READ_NEAR, READ_SOFT } from '../scripts/lib/agents.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -1088,4 +1089,32 @@ test('research.md names the unreliable-number matcher\'s trade-off and its numbe
   const research = await readFile(path.join(REPO, 'references', 'research.md'), 'utf8');
   assert.match(research, /a restatement that keeps the number but drops one of the two claim words passes too/);
   assert.match(research, /a head that is only the number takes the words of the whole item, its source left out/);
+});
+
+test('agents.md describes the checks the code makes: ten rows, the same bots, the same limits, every agent flag', async () => {
+  const doc = await readFile(path.join(REPO, 'references', 'agents.md'), 'utf8');
+  const table = doc.split('\n## ').find((s) => s.startsWith('The ten checks\n'));
+  const rows = table.split('\n').filter((l) => /^\| \d+ \|/.test(l));
+  assert.deepEqual(rows.map((l) => Number(l.split('|')[1])), CHECK_IDS.map((_, i) => i + 1));
+  assert.equal(rows.length, 10);
+  for (const bot of AGENT_BOTS) assert.ok(rows[0].includes(bot), `check 1 does not name ${bot}`);
+  const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  assert.ok(rows[1].includes(`under ${MIN_TEXT} characters`));
+  assert.ok(rows[3].includes(thousands(READ_LIMIT)));
+  for (const n of [READ_SOFT, ...READ_NEAR]) assert.ok(doc.includes(thousands(n)), thousands(n));
+  const usage = (await readFile(path.join(REPO, 'scripts', 'audit.mjs'), 'utf8')).match(/^const USAGE = '(.*)';$/m)[1];
+  for (const flag of ['--agents-only', '--no-agents', '--compare']) {
+    assert.ok(usage.includes(flag), `the usage line has no ${flag}`);
+    assert.ok(doc.includes(`audit.mjs --site <host> ${flag}`), `agents.md shows no command with ${flag}`);
+  }
+});
+
+test('nobody acts on the agent prompts or sends addresses out without the owner', async () => {
+  const read = (name) => readFile(path.join(REPO, 'references', name), 'utf8');
+  const run = (await read('run.md')).split('\n').find((l) => l.startsWith('| `audit` |'));
+  assert.match(run, /A run never acts on them and never passes `--compare`/);
+  const agents = await read('agents.md');
+  assert.match(agents, /A scheduled run never acts on them/);
+  assert.match(agents, /\*\*Ask the owner first\.\*\* The service belongs to Evil Martians and records every address it scans/);
+  assert.match(agents, /\| 1, 9 \| the basic PR may change robots\.txt, \*\*after asking the owner\*\*/);
 });

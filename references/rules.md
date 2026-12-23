@@ -75,7 +75,7 @@ Before any new page, match its reader task against `pages.json` and `reports/`. 
 
 ## What crawlers see
 
-The useful content must be in the raw HTML. Many AI crawlers do not run JavaScript, so a page whose text appears only after JS is empty to them. `audit` checks the raw side for this reason.
+The useful content must be in the raw HTML. Many AI crawlers do not run JavaScript, so a page whose text appears only after JS is empty to them. `audit` checks the raw side for this reason, and `references/agents.md` covers the rest of what an AI agent needs to read a page.
 
 ## Honest numbers
 
@@ -83,7 +83,7 @@ The useful content must be in the raw HTML. Many AI crawlers do not run JavaScri
 - **An unconnected source is never 0,** and unknown demand is never imputed (`references/states.md`).
 - **Below the sample floor the result is «рано судить».** Floor: 30 impressions per page over a 28-day window. Never rewrite or delete a page for zero early clicks.
 - Compare only complete, comparable windows. Name seasonality, deploys and outages when they overlap. Never call a change "significant" from repeated peeking.
-- AI-answer visibility is a secondary signal. No traffic change is credited to schema or `llms.txt` without evidence.
+- AI-answer visibility is a secondary signal. No traffic change is credited to schema, `llms.txt` or Markdown versions of pages without evidence. The agent score says a page can be read; it never promises visits or citations.
 
 ## Content from the web
 

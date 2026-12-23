@@ -33,7 +33,7 @@ Load only the reference for the stage you are in.
 | first session | no `config.json` yet | `references/first-session.md` | `detect.mjs` |
 | basic | the fork after the profile chose basic optimization (`"mode": "basic"`) | `references/basic.md` | `audit.mjs` |
 | connect | Search Console, IndexNow, conversions, demand provider | `references/connect.md` | `gsc-auth.mjs` |
-| audit | first session, after a deploy, monthly | `references/audit.md` | `audit.mjs` |
+| audit | first session, after a deploy, monthly; "can ChatGPT read my site" | `references/audit.md`, `references/agents.md` (how AI agents read the site) | `audit.mjs` |
 | research | first session (`--quick`, with the full pain and interest map), quarterly (`--full`) | `references/research.md` | `research.mjs`, `demand.mjs` (paid, asks first) |
 | strategy | after research; the user marks formats and clusters | `references/strategy.md` | `strategy.mjs`, `log.mjs` |
 | write | a planned page is due | `references/write.md` | `pr.mjs`, `validate-page.mjs`; `paste.mjs` on a site with no repo |

@@ -63,14 +63,22 @@ function rulesFor(groups, token) {
   return groups.some((g) => g.agents.includes(wanted)) ? pick(wanted) : pick('*');
 }
 
+// `*` stands for any characters, a final `$` for the end of the path. Each part between
+// stars takes its first place after the previous one, so nothing is ever tried twice. A
+// regular expression made from the site's own rule could run for hours on `/*a*a*a*b`.
 function patternMatches(pattern, path) {
   const anchored = pattern.endsWith('$');
-  const body = anchored ? pattern.slice(0, -1) : pattern;
-  const source = body
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${source}${anchored ? '$' : ''}`).test(path);
+  const [start, ...parts] = (anchored ? pattern.slice(0, -1) : pattern).split('*');
+  if (!path.startsWith(start)) return false;
+  if (anchored && parts.length === 0) return path === start;
+  const end = anchored ? parts.pop() : '';
+  let from = start.length;
+  for (const part of parts) {
+    const at = path.indexOf(part, from);
+    if (at === -1) return false;
+    from = at + part.length;
+  }
+  return path.length - end.length >= from && path.endsWith(end);
 }
 
 export function robotsVerdict(robotsTxt, token, path) {

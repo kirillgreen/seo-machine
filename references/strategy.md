@@ -55,7 +55,7 @@ Start from `templates/STRATEGY.<ui_locale>.md` (`ru` or `en`; another language t
 **Below the fold:**
 - **Keyword → page map.** Each cluster maps to one page and one primary intent. Check `pages.json` first; the decision rules below apply.
 - **Internal links.** Which existing pages link to each new page (2–3 in), and where each new page sends the reader next: the product action from `profile.md` for Lane A, a related guide for Lane B. A link from another page of the surface ships in the new page's PR; a link from a product page outside the surface is a suggested edit in the PR body, which the owner makes (`references/write.md` §5).
-- **AI-answer readiness.** Lead each page with the direct answer. Name the entities (product, method, standard) plainly. Add schema only where the page really is that content type (`HowTo` only for real steps, `FAQPage` only for real questions). There is no `llms.txt` step: Google's guidance says it is not used.
+- **AI-answer readiness.** Lead each page with the direct answer. Name the entities (product, method, standard) plainly. Add schema only where the page really is that content type (`HowTo` only for real steps, `FAQPage` only for real questions). The strategy has no `llms.txt` step: Google's guidance says it is not used, and few agents read it. `audit` reports whether the file exists (`references/agents.md`), and it is written only when the owner asks.
 - **How we will know.** Per page, Search Console impressions and clicks over 28-day windows. No judgement below 30 impressions («рано судить — N из 30»). Signups by the page's `ref`.
 
 ## Page types an AI answer cannot replace

@@ -3,6 +3,12 @@
 // engine that cannot fail is never trusted), then the home page and the
 // surface pages through the bounded fetcher, the site's robots matrix, a
 // soft-404 probe and its sitemaps. robots.txt is read once, before the pages.
+// Then, unless --no-agents, up to four pages, one per template, get the ten checks of
+// how AI agents read a site: pages it has already read, plus one page of a template it
+// did not reach. Those requests come last and never change the audit's own result. When
+// a check fails, the fix prompts go to <date>-agents.md. --agents-only runs just that
+// part, after a deploy; --compare also asks the public Agent Visibility Check about the
+// same pages.
 // Writes the dated Markdown report to reports/ (never over an earlier one) and
 // appends one line to log.md. Every network call goes through the fetcher with
 // the injected seams. Exit codes: 0 nothing blocks, 3 something blocks, 4 the
@@ -15,6 +21,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { auditPage, blocked, snippetFindings, validateSitemap } from './lib/audit.mjs';
+import { agentPageFacts, PAGE_HEADERS } from './lib/agents.mjs';
+import { compareWithReferee } from './lib/agents-compare.mjs';
+import { probeAgents } from './lib/agents-probe.mjs';
+import { mergeEntries, pickSample, SAMPLE_PAGES } from './lib/agents-sample.mjs';
+import { agentsDocument, agentsHead, agentsSection, hasFixes } from './lib/agents-text.mjs';
 import { politeFetcher } from './lib/polite.mjs';
 import { crawlerMatrix } from './lib/robots.mjs';
 import { parseSitemap, sitemapCandidates } from './lib/inventory.mjs';
@@ -24,7 +35,7 @@ import { parseFlags } from './lib/args.mjs';
 
 // ─── Constants ───
 
-const USAGE = 'usage: node scripts/audit.mjs --site <host> [--preview <origin> --url <url>...] [--url <url>]... [--limit n]';
+const USAGE = 'usage: node scripts/audit.mjs --site <host> [--preview <origin> --url <url>...] [--url <url>]... [--limit n] [--no-agents | --agents-only] [--compare]';
 const MAX_BODY_BYTES = 8388608;
 const INDEX_CHILD_LIMIT = 50;
 const SITEMAP_MAX_BODY_BYTES = 52428800; // 50 MiB, the sitemap protocol maximum
@@ -33,6 +44,7 @@ const SITEMAP_CANDIDATE_LIMIT = 10;
 const SITEMAP_FETCH_LIMIT = 60;
 const REJECTED_EXAMPLES = 10;
 const PROBE_BYTES = 8;
+const SAMPLE_SEARCH_PAGES = 12;
 
 // The known-bad control. It must fail on the robots noindex meta, a hard check;
 // the missing <title> is editorial and blocks nothing.
@@ -85,6 +97,7 @@ const STRINGS = {
     kinds: { search: 'поиск', retrieval: 'ответы ИИ', training: 'обучение ИИ' },
     noRobots: 'robots.txt нет — всё открыто',
     robotsUnknown: (why) => `robots.txt не прочитан (${why}) — роботы не проверены`,
+    robotsDown: 'Пока он отвечает ошибкой, роботы могут считать закрытым весь сайт.',
     cannotRead: (token, p) => `${token} не может читать ${p}`,
     ownerChoice: (token) => `${token} закрыт — это выбор владельца`,
     soft404: 'Несуществующие адреса',
@@ -166,6 +179,7 @@ const STRINGS = {
     kinds: { search: 'search', retrieval: 'AI answers', training: 'AI training' },
     noRobots: 'no robots.txt — everything open',
     robotsUnknown: (why) => `robots.txt not read (${why}) — crawlers not checked`,
+    robotsDown: 'While it fails, crawlers may treat the whole site as closed.',
     cannotRead: (token, p) => `${token} cannot read ${p}`,
     ownerChoice: (token) => `${token} is blocked — the owner's choice`,
     soft404: 'Non-existent URLs',
@@ -231,6 +245,8 @@ function pathOf(url) {
 // A same-origin URL is shown by its path; anything else in full.
 const pageLabel = (url, base) => (url.startsWith(`${base}/`) ? pathOf(url) : url);
 
+const asObject = (value) => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {});
+
 const failingChecks = (findings, severity) =>
   findings.filter((f) => f.status === 'fail' && f.severity === severity).map((f) => f.check);
 
@@ -262,6 +278,11 @@ async function loadConfig(ws) {
 
 // ─── Pages ───
 
+// The index of the inventory.json surface a pages.json row's file sits under, or -1.
+const surfaceOf = (row, surfaces) => (typeof row.file === 'string'
+  ? surfaces.findIndex((s) => typeof s?.dir === 'string' && s.dir && row.file.startsWith(`${s.dir}/`))
+  : -1);
+
 // Home first, then the surface pages.json rows with a url: those in the
 // default locale (null, equal, or the same primary subtag), then the rest. In
 // each group rows alternate between inventory.json surfaces in their order;
@@ -277,14 +298,11 @@ function defaultTargets(home, inventory, meta) {
     const loc = String(p.locale).toLowerCase();
     return loc === def || loc.split('-')[0] === def;
   };
-  const surfaceOf = (p) => (typeof p.file === 'string'
-    ? surfaces.findIndex((s) => typeof s?.dir === 'string' && s.dir && p.file.startsWith(`${s.dir}/`))
-    : -1);
   const interleave = (group) => {
     const buckets = surfaces.map(() => []);
     const rest = [];
     for (const p of group) {
-      const i = surfaceOf(p);
+      const i = surfaceOf(p, surfaces);
       (i === -1 ? rest : buckets[i]).push(p.url);
     }
     const out = [];
@@ -323,22 +341,58 @@ const pageKey = (url) => {
   }
 };
 
+// The first segment of a row's path after its own locale: `/en/blog/a` is `blog`.
+function firstSegment(row) {
+  const segments = pathOf(row.url).split('/').filter(Boolean);
+  const locale = typeof row.locale === 'string' ? row.locale.toLowerCase() : null;
+  return (locale && segments[0]?.toLowerCase() === locale ? segments[1] : segments[0]) ?? '';
+}
+
+// 0 home, 1 collection, 2 product, 3 any other page, 4 post.
+function kindOf(row, home) {
+  if (/^\/*$/.test(pathOf(row.url)) || pathOf(row.url) === pathOf(home)) return 0;
+  const section = typeof row.section === 'string' && row.section ? row.section : firstSegment(row);
+  return SECTION_KIND.find(([re]) => re.test(section))?.[1] ?? 3;
+}
+
 function catalogTargets(home, inventory) {
-  const homePath = pathOf(home);
-  const kindOf = (row) => {
-    const segments = pathOf(row.url).split('/').filter(Boolean);
-    if (!segments.length || pathOf(row.url) === homePath) return 0;
-    const locale = typeof row.locale === 'string' ? row.locale.toLowerCase() : null;
-    const first = locale && segments[0].toLowerCase() === locale ? segments[1] : segments[0];
-    const section = typeof row.section === 'string' && row.section ? row.section : first ?? '';
-    return SECTION_KIND.find(([re]) => re.test(section))?.[1] ?? 3;
-  };
   const rows = inventory
     .filter((p) => typeof p?.url === 'string' && p.url && !NOT_A_PAGE.test(pathOf(p.url)))
-    .map((p, i) => ({ url: p.url, kind: kindOf(p), i }))
+    .map((p, i) => ({ url: p.url, kind: kindOf(p, home), i }))
     .sort((a, b) => a.kind - b.kind || a.i - b.i);
   const seen = new Set();
   return [home, ...rows.map((r) => r.url)].filter((url) => !seen.has(pageKey(url)) && seen.add(pageKey(url)));
+}
+
+// url → the name of the template that made the page, so the agent checks read one page of
+// each: home, a surface, a kind of catalog page, else the first segment of the path.
+function templatesOf(home, { inventory, surfaces, catalog }) {
+  const surfaceList = Array.isArray(surfaces?.surfaces) ? surfaces.surfaces : [];
+  const nameOf = (row) => {
+    const kind = kindOf(row, home);
+    if (kind === 0) return 'home';
+    const surface = surfaceOf(row, surfaceList);
+    if (surface !== -1) return `surface ${surface}`;
+    return catalog ? `kind ${kind}` : `path ${firstSegment(row)}`;
+  };
+  const names = new Map([[home, 'home']]);
+  for (const row of inventory) {
+    if (typeof row?.url === 'string' && row.url && !names.has(row.url)) names.set(row.url, nameOf(row));
+  }
+  return (url) => names.get(url) ?? url;
+}
+
+// The pages a run looks at, in order: the given ones, each its own template, else the
+// site's own sample.
+async function loadTargets(ws, config, urls) {
+  const home = `${trimSlash(config.origin)}/`;
+  const inventory = (await readJson(ws, 'pages.json', { pages: [] })).pages ?? [];
+  const surfaces = await readJson(ws, 'inventory.json', null);
+  if (urls?.length) return { inventory, surfaces, all: [...new Set(urls)], templateOf: (url) => url };
+  // No content pages to sample: the store's own pages instead of the home page alone.
+  const catalog = config.mode === 'basic' || !inventory.some((p) => p.surface && p.url);
+  const all = catalog ? catalogTargets(home, inventory) : defaultTargets(home, inventory, surfaces);
+  return { inventory, surfaces, all, templateOf: templatesOf(home, { inventory, surfaces, catalog }) };
 }
 
 // Paths compare without the query and without trailing slashes ('/' stays '/').
@@ -351,8 +405,23 @@ const samePath = (a, b) => {
 const redirectFinding = (from, to) =>
   ({ check: 'redirect', status: 'fail', severity: 'hard', expected: pathOf(from), observed: pathOf(to), detail: null });
 
+// What the agent checks need of a page, taken while its HTML is at hand: only these facts
+// outlive the read. null when they could not be taken, which fails the agent part alone.
+function factsOf(url, fetched) {
+  try {
+    return agentPageFacts({
+      url, final_url: fetched.final_url, status: fetched.status, html: fetched.body,
+      truncated: fetched.body_truncated, headers: fetched.headers,
+    });
+  } catch {
+    return null;
+  }
+}
+
+const agentsPolicy = (policy) => ({ ...policy, capture_headers: PAGE_HEADERS });
+
 // robotsTxt is the run's single read: the text, '' when there is none, null when unreadable.
-async function auditTarget(url, { policy, net, engine, robotsTxt, fetchUrl = url, reportLocale = null, siteNames = [] }) {
+async function auditTarget(url, { policy, net, engine, robotsTxt, fetchUrl = url, reportLocale = null, siteNames = [], agents = false }) {
   const preview = fetchUrl !== url;
   const fetched = await net.fetch(fetchUrl, policy);
   // A hop off the pinned preview origin was not requested: the page is a redirect, nothing else.
@@ -385,6 +454,7 @@ async function auditTarget(url, { policy, net, engine, robotsTxt, fetchUrl = url
     error: null,
     findings,
     redirectedTo: redirected ? fetched.final_url : null,
+    ...(agents ? { facts: factsOf(url, fetched) } : {}),
   };
 }
 
@@ -534,6 +604,84 @@ async function readSitemaps({ origin, robotsTxt, policy, net }) {
   return out;
 }
 
+// ─── AI agents ───
+
+const isLoaded = (facts) => facts.status >= 200 && facts.status < 300
+  && facts.challenge === null && samePath(facts.url, facts.final_url);
+
+const noAgentPages = (status) => ({ status, pages: [], findings: null, limited: false });
+
+// A page read for the agent checks alone: { page: { url, error? }, facts? }.
+async function readForAgents(url, { policy, net }) {
+  const fetched = await net.fetch(url, policy);
+  return fetched.outcome === 'refused' ? { page: { url, error: fetched.code } } : { page: { url }, facts: factsOf(url, fetched) };
+}
+
+// A big store's collections fill the audit's page limit before its first product. So the
+// sample is not blind to a template the audit never reached, one page of it is read here.
+async function readMissingTemplates({ read, unread, templateOf, policy, net }) {
+  const all = [...read];
+  const tried = new Set(read.map((r) => templateOf(r.page.url)));
+  const canSample = (r) => Boolean(r.facts) && (isLoaded(r.facts) || r.facts.challenge !== null);
+  const filled = new Set(read.filter(canSample).map((r) => templateOf(r.page.url)));
+  for (const url of unread) {
+    if (filled.size >= SAMPLE_PAGES || net.limited || all.length - read.length === SAMPLE_SEARCH_PAGES) break;
+    const template = templateOf(url);
+    if (tried.has(template)) continue;
+    tried.add(template);
+    const page = await readForAgents(url, { policy, net });
+    all.push(page);
+    if (canSample(page)) filled.add(template);
+  }
+  return all;
+}
+
+// The checks of the sampled pages: { status, pages, findings, limited }.
+async function checkSample({ read: audited, unread = [], templateOf, robots, policy, net }) {
+  const read = await readMissingTemplates({ read: audited, unread, templateOf, policy, net });
+  if (net.limited) return noAgentPages('skipped');
+  if (read.some((r) => r.facts === null)) throw new Error('the facts of a page could not be taken');
+  const pages = pickSample(
+    read.map((r) => ({ url: r.page.url, facts: r.facts, loaded: Boolean(r.facts) && isLoaded(r.facts) })),
+    templateOf,
+  );
+  if (!pages.length) return noAgentPages('none');
+  const { pages: results, findings, limited } = await probeAgents({ net, policy, robots, pages });
+  return { status: 'ok', pages: results, findings, limited };
+}
+
+// Everything the words are made of: the result, the last one and the other service's.
+async function checkAgents({ ws, compare, seams, ...rest }) {
+  const result = await checkSample(rest);
+  const previous = asObject(asObject((await readAuditState(ws)).agents).pages);
+  const compared = compare && result.status === 'ok' && !result.limited ? await compareWithReferee({ pages: result.pages, seams }) : null;
+  return { result, previous, compare: compared };
+}
+
+// The agent part of a full audit. The audit is finished by now, so nothing here may fail
+// it: an exception becomes a section that says the check stopped. The prompts are written
+// first, because the section links the name they really got.
+async function agentsForReport({ ws, host, date, locale, ...rest }) {
+  try {
+    const shown = await checkAgents({ ws, ...rest });
+    const { result } = shown;
+    const prompts = hasFixes(result)
+      ? await writeReport(ws, date, agentsDocument({ host, date, locale, ...shown }), 'agents').catch(() => null)
+      : null;
+    return {
+      result,
+      promptsPath: prompts?.reportPath ?? null,
+      head: agentsHead({ result, locale }),
+      section: agentsSection({ locale, ...shown, promptsName: prompts?.reportName ?? null }),
+    };
+  } catch {
+    const result = noAgentPages('failed');
+    return { result, promptsPath: null, head: agentsHead({ result, locale }), section: agentsSection({ result, locale }) };
+  }
+}
+
+const agentsOutcome = (result, promptsPath) => ({ status: result.status, pages: result.pages, promptsPath });
+
 // ─── Report ───
 
 // Each reason once with its count, then the first 10 rejected URLs and +N.
@@ -631,7 +779,7 @@ function fixesNeed(names, t) {
   return [t.needFixes(`${names.slice(0, HEAD_FIXES).join('; ')}${more}`)];
 }
 
-function buildReport({ host, date, t, results, total, robots, matrix, robotsNotes, soft404, sitemaps, siteProblems, unknowns, fixes, fixNames, base, preview = null, pageUnknowns = [], limited = false }) {
+function buildReport({ host, date, t, results, total, robots, matrix, robotsNotes, soft404, sitemaps, siteProblems, unknowns, fixes, fixNames, base, preview = null, pageUnknowns = [], limited = false, agents = null }) {
   const blockingCount = results.filter((r) => r.page.blocked).length;
   const errorCount = results.filter((r) => r.error).length;
   const happened = [
@@ -640,6 +788,7 @@ function buildReport({ host, date, t, results, total, robots, matrix, robotsNote
     ...(preview ? [] : [t.siteProblems(siteProblems.length)]),
     ...(unknowns.length ? [t.notChecked(unknowns.join(', '))] : []),
     ...(limited ? [t.limited] : []),
+    ...(agents ? [agents.head] : []),
   ].join(' · ');
   // A blocking problem and a page that did not load always reach the head, since either
   // makes the run blocked; in a preview the page is the writer's own to fix.
@@ -671,6 +820,7 @@ function buildReport({ host, date, t, results, total, robots, matrix, robotsNote
   md.push('', `## ${t.robots}`, '');
   if (robots.status === 'unknown') {
     md.push(robots.why === 'RATE_LIMITED' ? t.limitedSkip : t.robotsUnknown(robots.why));
+    if (agents && /^5\d\d$/.test(robots.why)) md.push('', t.robotsDown);
   } else {
     if (robots.status === 'none') md.push(t.noRobots, '');
     const paths = [...new Set(matrix.map((m) => m.path))];
@@ -695,34 +845,58 @@ function buildReport({ host, date, t, results, total, robots, matrix, robotsNote
   if (!sitemaps.length) md.push(t.noSitemaps);
   else md.push(...sitemaps.map((sm) => `- \`${sm.url}\`: ${sitemapLine(sm, t)}`));
 
+  if (agents) md.push('', ...agents.section);
+
   return { markdown: md.join('\n') + '\n', blockingCount };
 }
 
 // ─── The run ───
 
-// audit.json: requested URL → { date, blocked, error }, merged over earlier runs.
-// A malformed file counts as empty; any other failure rejects.
-async function writeAuditState(ws, date, results) {
+// audit.json as saved. A malformed file counts as empty; any other failure rejects.
+async function readAuditState(ws) {
   try {
-    let prev = {};
-    try {
-      const old = await readJson(ws, 'audit.json', null);
-      if (old && typeof old.pages === 'object' && old.pages !== null && !Array.isArray(old.pages)) prev = old.pages;
-    } catch (err) {
-      if (err.code !== 'WS_BAD_JSON') throw err;
-    }
-    const merged = { ...prev };
-    for (const r of results) {
-      merged[r.page.url] = { date, blocked: r.error ? [] : failingChecks(r.findings, 'hard'), error: r.error ?? null };
-    }
-    const pages = Object.fromEntries(Object.keys(merged).sort().map((url) => [url, merged[url]]));
-    await writeJson(ws, 'audit.json', { pages });
+    return asObject(await readJson(ws, 'audit.json', null));
+  } catch (err) {
+    if (err.code !== 'WS_BAD_JSON') throw err;
+    return {};
+  }
+}
+
+// `change` gets the saved state and returns the new one, so a key it does not know stays.
+async function writeAuditState(ws, change) {
+  try {
+    await writeJson(ws, 'audit.json', change(await readAuditState(ws)));
   } catch (err) {
     throw auditError('AUDIT_STATE_WRITE', `seo-machine: could not write audit.json: ${err.message}`);
   }
 }
 
-// <date>-audit.md, then -2, -3 …: never overwrites an earlier report.
+const sortedByUrl = (entries) => Object.fromEntries(Object.keys(entries).sort().map((url) => [url, entries[url]]));
+
+// pages: requested URL → { date, blocked, error }, merged over earlier runs.
+function withPages(state, date, results) {
+  const pages = { ...asObject(state.pages) };
+  for (const r of results) {
+    pages[r.page.url] = { date, blocked: r.error ? [] : failingChecks(r.findings, 'hard'), error: r.error ?? null };
+  }
+  return { ...state, pages: sortedByUrl(pages) };
+}
+
+// agents: the last results per page, and the sample a rescan repeats when `saveSample`.
+function withAgents(state, date, result, { saveSample = false } = {}) {
+  if (result.status !== 'ok') return state;
+  const saved = asObject(state.agents);
+  return {
+    ...state,
+    agents: {
+      ...saved,
+      ...(saveSample ? { sample: result.pages.map((p) => p.url) } : {}),
+      pages: sortedByUrl(mergeEntries(asObject(saved.pages), result.pages, date)),
+    },
+  };
+}
+
+// <date>-<kind>.md, then -2, -3 …: never overwrites an earlier report.
 async function writeReport(ws, date, markdown, kind = 'audit') {
   const dir = path.join(ws, 'reports');
   await mkdir(dir, { recursive: true });
@@ -738,7 +912,10 @@ async function writeReport(ws, date, markdown, kind = 'audit') {
   }
 }
 
-export async function runAudit({ site, home, env = {}, now, urls, limit = 25, seams, random = randomBytes, auditEngine = auditPage, preview }) {
+export async function runAudit({ site, home, env = {}, now, urls, limit = 25, seams, random = randomBytes, auditEngine = auditPage, preview, agents = false, agentsOnly = false, compare = false }) {
+  if (compare && env?.SEO_MACHINE_UNATTENDED) {
+    throw auditError('AUDIT_COMPARE_REFUSED', 'seo-machine: a scheduled run never sends page addresses to another service; the owner asks for the comparison in a session.');
+  }
   const host = siteHost(site);
   const ws = await resolveWorkspace({ site, env, home });
   const config = await loadConfig(ws);
@@ -753,29 +930,27 @@ export async function runAudit({ site, home, env = {}, now, urls, limit = 25, se
     }
     return runPreview({ host, ws, config, t, now, urls: urls ?? [], seams, auditEngine, pOrigin });
   }
+  if (agentsOnly) return runAgentsOnly({ host, ws, config, t, now, urls, limit, seams, compare });
 
   checkControl(auditEngine);
 
   const origin = config.origin;
   const base = trimSlash(origin);
   const policy = { production_origin: origin, allowed_path_prefixes: ['/'], max_body_bytes: MAX_BODY_BYTES };
-  const inventory = (await readJson(ws, 'pages.json', { pages: [] })).pages ?? [];
-  const surfaces = await readJson(ws, 'inventory.json', null);
+  const pagePolicy = agents ? agentsPolicy(policy) : policy;
+  const { inventory, surfaces, all, templateOf } = await loadTargets(ws, config, urls);
 
   const net = politeFetcher(seams);
   const robots = await readRobots(policy, net);
   const robotsTxt = engineRobotsTxt(robots);
 
-  // No content pages to sample: the store's own pages instead of the home page alone.
-  const catalog = config.mode === 'basic' || !inventory.some((p) => p.surface && p.url);
-  const all = urls?.length
-    ? [...new Set(urls)]
-    : catalog ? catalogTargets(`${base}/`, inventory) : defaultTargets(`${base}/`, inventory, surfaces);
   const targets = all.slice(0, limit);
   const results = [];
   // Once the site limits requests, the pages read so far are the report.
   for (const url of targets) {
-    const r = await auditTarget(url, { policy, net, engine: auditEngine, robotsTxt, reportLocale: config.ui_locale ?? null, siteNames: brandTerms(config) });
+    const r = await auditTarget(url, {
+      policy: pagePolicy, net, engine: auditEngine, robotsTxt, reportLocale: config.ui_locale ?? null, siteNames: brandTerms(config), agents,
+    });
     if (r.error === 'RATE_LIMITED') break;
     results.push(r);
   }
@@ -797,9 +972,13 @@ export async function runAudit({ site, home, env = {}, now, urls, limit = 25, se
   ];
   const { items: fixes, names: fixNames } = fixItems(results, siteProblems, base, t);
   const date = isoDate(now);
+  // Last of all the requests, with `limited` already read: agents never change the audit.
+  const agentPart = agents
+    ? await agentsForReport({ ws, host, date, locale: config.ui_locale, read: results, unread: urls?.length ? [] : all.slice(limit), templateOf, robots, policy: pagePolicy, net, compare, seams })
+    : null;
   const { markdown, blockingCount } = buildReport({
     host, date, t, results, total: all.length, robots, matrix,
-    robotsNotes: [...robotsProblems, ...choices], soft404, sitemaps, siteProblems, unknowns, fixes, fixNames, base, limited,
+    robotsNotes: [...robotsProblems, ...choices], soft404, sitemaps, siteProblems, unknowns, fixes, fixNames, base, limited, agents: agentPart,
   });
 
   const status = blockingCount || results.some((r) => r.error) || siteProblems.length ? 'blocked' : limited ? 'limited' : 'ok';
@@ -810,7 +989,10 @@ export async function runAudit({ site, home, env = {}, now, urls, limit = 25, se
     message: `${t.report} reports/${reportName} · ${t.logPages} ${results.length} · ${t.logBlocking} ${blockingCount} · ${t.logSite} ${siteProblems.length}${limited ? ` · ${t.logLimited}` : ''}`,
     now,
   });
-  await writeAuditState(ws, date, results);
+  await writeAuditState(ws, (state) => {
+    const audited = withPages(state, date, results);
+    return agentPart ? withAgents(audited, date, agentPart.result, { saveSample: !urls?.length }) : audited;
+  });
 
   return {
     status,
@@ -818,6 +1000,55 @@ export async function runAudit({ site, home, env = {}, now, urls, limit = 25, se
     limited,
     pages: results.map((r) => (r.error ? { ...r.page, error: r.error } : r.page)),
     site: { robots: { status: robots.status, matrix }, soft404: soft404.verdict, sitemaps: sitemaps.map(({ children, total, ...sm }) => sm) },
+    ...(agentPart ? { agents: agentsOutcome(agentPart.result, agentPart.promptsPath) } : {}),
+  };
+}
+
+// The rescan after a deploy: robots.txt, the pages of the last sample and the agent
+// questions. Without a saved sample it walks the audit order until enough templates have
+// a loaded page.
+async function runAgentsOnly({ host, ws, config, t, now, urls, limit, seams, compare }) {
+  const { origin } = config;
+  const onSite = (url) => URL.canParse(url) && new URL(url).origin === new URL(origin).origin;
+  const { sample } = asObject((await readAuditState(ws)).agents);
+  const saved = Array.isArray(sample) ? sample.filter(onSite) : [];
+  const chosen = [...new Set(urls?.length ? urls : saved)].slice(0, SAMPLE_PAGES);
+  const { all, templateOf } = await loadTargets(ws, config, chosen);
+  const policy = agentsPolicy({ production_origin: origin, allowed_path_prefixes: ['/'], max_body_bytes: MAX_BODY_BYTES });
+  const net = politeFetcher(seams);
+  const robots = await readRobots(policy, net);
+
+  const read = [];
+  const loaded = new Set();
+  for (const url of all) {
+    if (loaded.size === SAMPLE_PAGES || read.length === Math.min(limit, SAMPLE_SEARCH_PAGES)) break;
+    if (loaded.has(templateOf(url))) continue;
+    const { page, facts } = await readForAgents(url, { policy, net });
+    if (page.error === 'RATE_LIMITED') break;
+    read.push({ page, facts });
+    if (facts && isLoaded(facts)) loaded.add(templateOf(url));
+  }
+
+  const locale = config.ui_locale;
+  const date = isoDate(now);
+  const shown = await checkAgents({ ws, read, templateOf, robots, policy, net, compare, seams })
+    .catch(() => ({ result: noAgentPages('failed') }));
+  const { result } = shown;
+  const limited = net.limited;
+  const { reportName, reportPath } = await writeReport(ws, date, agentsDocument({ host, date, locale, ...shown }), 'agents');
+  await appendLog(ws, {
+    stage: 'audit agents',
+    message: `${t.report} reports/${reportName} · ${t.logPages} ${read.length} · ${agentsHead({ result, locale })}${limited ? ` · ${t.logLimited}` : ''}`,
+    now,
+  });
+  if (result.status === 'ok') await writeAuditState(ws, (state) => withAgents(state, date, result));
+
+  return {
+    status: limited ? 'limited' : 'ok',
+    limited,
+    reportPath,
+    pages: read.map((r) => r.page),
+    agents: agentsOutcome(result, hasFixes(result) ? reportPath : null),
   };
 }
 
@@ -878,13 +1109,16 @@ export function exitCode(result) {
 function parseArgs(argv) {
   const { args, unknown } = parseFlags(argv, {
     values: { '--site': 'site', '--limit': 'limit', '--preview': 'preview' }, lists: { '--url': 'urls' },
+    booleans: { '--no-agents': 'noAgents', '--agents-only': 'agentsOnly', '--compare': 'compare' },
   });
   return { ...args, urls: args.urls ?? [], limit: args.limit === undefined ? undefined : Number(args.limit), unknown };
 }
 
 async function main() {
-  const { site, urls, limit, preview, unknown } = parseArgs(process.argv.slice(2));
-  if (unknown !== undefined || !site || (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) || (preview !== undefined && !urls.length)) {
+  const { site, urls, limit, preview, noAgents = false, agentsOnly = false, compare = false, unknown } = parseArgs(process.argv.slice(2));
+  const needsAgents = agentsOnly || compare;
+  if (unknown !== undefined || !site || (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) || (preview !== undefined && !urls.length)
+    || (needsAgents && (noAgents || preview !== undefined))) {
     process.stderr.write(`${USAGE}\n`);
     process.exit(2);
   }
@@ -894,12 +1128,18 @@ async function main() {
       home: os.homedir(),
       env: process.env,
       now: new Date(),
+      agents: !noAgents,
+      agentsOnly,
+      compare,
       ...(urls.length ? { urls } : {}),
       ...(limit ? { limit } : {}),
       ...(preview !== undefined ? { preview } : {}),
     });
-    const head = (await readFile(result.reportPath, 'utf8')).split('\n').slice(0, 7);
-    process.stdout.write([result.reportPath, ...head].join('\n') + '\n');
+    // The three head lines of an audit; of a rescan the title and the score table.
+    const headLines = agentsOnly ? 6 + result.agents.pages.length : 7;
+    const head = (await readFile(result.reportPath, 'utf8')).split('\n').slice(0, headLines);
+    const prompts = agentsOnly ? null : result.agents?.promptsPath;
+    process.stdout.write([result.reportPath, ...head, ...(prompts ? [prompts] : [])].join('\n') + '\n');
     process.exit(exitCode(result));
   } catch (err) {
     process.stderr.write(`${err.code ?? 'ERROR'}: ${err.message}\n`);
